@@ -153,6 +153,10 @@ IF ( is_master_task() ) THEN
               'ximpair_ring_damaged_share',                                    &
                  'ximpair_ring_loss_low', 'ximpair_ring_earlywood_c_frac' )
             CYCLE
+          ! A dump written without vcmax_opt has no candidate dimension:
+          ! vopt_asum then starts empty (MDK, 06/12/26).
+          CASE ( 'vopt_asum' )
+            CYCLE
           END SELECT
           CALL log_fatal("read_dump_shared",                                   &
                          "Could not find expected dimension '" //              &
@@ -238,6 +242,16 @@ IF ( is_master_task() ) THEN
           CALL log_warn("read_dump_shared",                                    &
              TRIM(identifiers(i)) // " is not in the dump: TRIFFID steps " //  &
              "count from the restart (restart not exact).")
+        CASE ( 'vopt_jv', 'vopt_tsince', 'vopt_asum', 'vcmax_ont_phi',        &
+               'vcmax_ont_an', 'vcmax_ont_lai' )
+          ! Optimal capacity and Vcmax ontogeny state: dumps written
+          ! without it start from the PFT values (J25:V25), empty means
+          ! and mature photosynthetic N.
+          !
+          ! MDK, 06/12/26
+          CALL log_warn("read_dump_shared",                                    &
+             TRIM(identifiers(i)) // " is not in the dump so starts " //       &
+             "from its defaults (restart not exact).")
         CASE ( 'fvcmax_psi_state', 'cpl_gl_sun', 'cpl_gl_shd',                &
                'cpl_gbw_sun', 'cpl_gbw_shd', 'cpl_ra_ca',                     &
                't_leaf_sun_pft', 't_leaf_shd_pft' )
@@ -404,10 +418,12 @@ IF ( is_master_task() ) THEN
           CALL log_warn("read_dump_shared",                                    &
              TRIM(identifiers(i)) // " is not in the dump so the store " //    &
              "starts at the first step's psi (restart not exact).")
-        CASE ( 'phen_gdd', 'phen_bb_day', 'phen_dormant' )
-          ! Budburst state: dumps written without the budburst gate.
+        CASE ( 'phen_gdd', 'phen_bb_day', 'phen_dormant', 'phen_sen_s',      &
+               'phen_sen_day', 'phen_sen_phen0' )
+          ! Budburst and one-way senescence state: dumps written without
+          ! them.
           !
-          ! MDK, 20/10/26
+          ! MDK, 07/12/26
           CALL log_warn("read_dump_shared",                                    &
              TRIM(identifiers(i)) // " is not in the dump so starts from " //  &
              "its 'not yet set' value (no budburst yet this year).")

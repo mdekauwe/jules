@@ -41,6 +41,9 @@ USE jules_vegetation_mod, ONLY: l_trif_hydmort
   ! MDK, 25/10/26
 USE jules_vegetation_mod, ONLY: l_phen_fuse, l_phen_heat   ! MDK, 09/11/26
 USE jules_vegetation_mod, ONLY: l_leaf_temp
+! MDK, 08/12/26
+USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_off,           &
+                                vcmax_ontogeny_on
 USE jules_vegetation_mod, ONLY: l_som_shared_stem
 USE jules_vegetation_mod, ONLY: l_ximpair_cav_water
 USE jules_vegetation_mod, ONLY: leaf_resp_model, leaf_resp_globresp
@@ -313,6 +316,16 @@ IF ( l_leaf_temp ) THEN
   CALL add_to_list( 't_leaf_shd_pft', nvars, identifiers )
 END IF
 
+! Vcmax dynamics during ontogeny: photosynthetic N, antecedent marginal
+! photosynthesis and last LAI, for all PFTs.
+!
+! MDK, 08/12/26
+IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
+  CALL add_to_list( 'vcmax_ont_phi', nvars, identifiers )
+  CALL add_to_list( 'vcmax_ont_an', nvars, identifiers )
+  CALL add_to_list( 'vcmax_ont_lai', nvars, identifiers )
+END IF
+
 ! TRIFFID's period timer and the accumulators that drive the next TRIFFID
 ! step, so a restart that is not on a TRIFFID step is exact (otherwise the
 ! steps restart from the dump time and the partial-period sums are lost).
@@ -544,6 +557,13 @@ IF ( ANY(is_set(phen_bb_doy(:))) .OR. ANY(is_set(phen_bb_gdd(:))) ) THEN
   CALL add_to_list( 'phen_gdd', nvars, identifiers )
   CALL add_to_list( 'phen_bb_day', nvars, identifiers )
   CALL add_to_list( 'phen_dormant', nvars, identifiers )
+
+  ! One-way senescence (vcmax_ontogeny; MDK, 08/12/26).
+  IF ( vcmax_ontogeny == vcmax_ontogeny_on ) THEN
+    CALL add_to_list( 'phen_sen_s', nvars, identifiers )
+    CALL add_to_list( 'phen_sen_day', nvars, identifiers )
+    CALL add_to_list( 'phen_sen_phen0', nvars, identifiers )
+  END IF
 END IF
 
 ! TOPMODEL variables.

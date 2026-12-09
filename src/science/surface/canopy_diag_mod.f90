@@ -28,11 +28,17 @@ MODULE canopy_diag_mod
 !   (m s-1), and lai_sun_pft, the sunlit leaf area (m2 m-2). Two-leaf
 !   canopy (can_rad_mod = 7) only. These compare with leaf gas exchange
 !   measurements.
-! - vcmax_pft, jmax_pft: Vcmax and Jmax of a leaf at the top of the canopy
-!   at the canopy temperature tstar (mol m-2 s-1, leaf), with any thermal
-!   acclimation and the soil-water factor (l_som_vcmax_psi). With
-!   Johnson-Berry photosynthesis, jmax_pft holds Vqmax. They are at tstar,
-!   not at the sunlit or shaded leaf temperatures (l_leaf_temp).
+! - vcmax_pft: the canopy's Vcmax as used, per top-of-canopy leaf
+!   (mol m-2 s-1, leaf): the Vcmax of its leaf units (big leaf, two-leaf
+!   classes, multilayer sunlit and shaded leaves) at their own
+!   temperatures, summed and divided by their N weight. So it is the top
+!   leaf's Vcmax25, times the ontogeny factor phi (vcmax_ontogeny), the
+!   optimal-capacity factor, any thermal acclimation and the soil-water
+!   factor, times the N-weighted temperature response; for big leaf, the
+!   top leaf at tstar. can_rad_mod = 4: the top leaf at tstar.
+! - jmax_pft: Jmax of a leaf at the top of the canopy at the canopy
+!   temperature tstar (mol m-2 s-1, leaf), with the same factors. With
+!   Johnson-Berry photosynthesis it holds Vqmax.
 ! - anetc_pft: net canopy photosynthesis (mol CO2 m-2 s-1, ground).
 ! - anetl_top_pft, anetl_bot_pft: net leaf photosynthesis of the top and
 !   the bottom canopy layer (mol CO2 m-2 s-1, leaf). Layered canopies
@@ -48,7 +54,7 @@ MODULE canopy_diag_mod
 ! writes them (physiol writes gsoil_pft) and extract_var reads them for
 ! output.
 !
-! MDK, 30/10/26
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 
 USE um_types, ONLY: real_jlslsm

@@ -55,6 +55,9 @@ USE jules_surface_mod, ONLY: cmass
 USE trif, ONLY: g_grow
 USE phen_budburst_mod, ONLY: phen_bb_on, phen_bb_blocked, phen_bb_day,         &
                              phen_dormant, phen_bb_in_leaf
+! MDK, 07/12/26
+USE phen_budburst_mod, ONLY: phen_sen_committed, phen_sen_phen0
+USE pftparm, ONLY: phen_sen_fall_days
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -129,6 +132,12 @@ REAL(KIND=real_jlslsm) :: doy
 
 LOGICAL :: l_cold
     ! The cold (or TRIFFID drought) leaf drop acted this call.
+LOGICAL :: l_fall
+    ! One-way senescence (vcmax_ontogeny = 1): the committed leaf fall
+    ! acted this call (MDK, 08/12/26).
+LOGICAL :: l_sen_fall
+    ! One-way senescence: the PFT is committed and not yet dormant
+    ! (MDK, 08/12/26).
 
 REAL(KIND=real_jlslsm) :: phen_old, dpay
     ! Phenological state before this call, and the part of the regrowth
@@ -204,13 +213,42 @@ DO j = 1,veg_pts
   l = veg_index(j)
   phen_old           = phen(l)
   l_cold             = .FALSE.
+  l_fall             = .FALSE.
   phen_regrow_c(l,n) = 0.0
+
+  ! One-way senescence (vcmax_ontogeny = 1): from the commitment day
+  ! (phen_budburst_mod; Delpierre et al. 2009, Eq. 1.3) the canopy fraction
+  ! falls linearly from its value at commitment, phen_c, to the floor in
+  ! phen_sen_fall_days days,
+  !
+  !   dphen = -phen_c * (days per call) / phen_sen_fall_days,
+  !
+  ! never upwards and never above the shedding cap phen_max, until the PFT
+  ! is dormant. The leaf litter is the area lost, -dphen / dtime_phen.
+  ! There is no regrowth (phen_bb_blocked) and no cold drop for the PFT.
+  ! phen_dormant is read only for a committed PFT: it has no PFT
+  ! dimension when no PFT has a budburst gate.
+  !
+  ! MDK, 08/12/26
+  l_sen_fall = .FALSE.
+  IF (phen_sen_committed(l, n)) l_sen_fall = phen_dormant(l,n) < 0.5
+
+  IF (l_sen_fall) THEN
+    IF (phen_sen_phen0(l,n) < 0.0) phen_sen_phen0(l,n) = phen(l)
+    dphen          = -dtime_phen * 360.0 * phen_sen_phen0(l,n)                &
+                     / phen_sen_fall_days(n)
+    dphen          = MIN(dphen, phen_max(l) - phen(l))
+    dphen          = MAX(dphen, (0.01 - phen(l)))
+    dphen          = MIN(dphen, 0.0)
+    g_leaf_phen(l) = -dphen / dtime_phen
+    l_fall         = .TRUE.
 
   ! Budburst gate: no cold leaf drop in the first phen_bb_min_days after
   ! budburst.
   !
   ! MDK, 20/10/26
-  IF (g_leaf(l) >  2.0 * g_leaf_0(n) .AND. .NOT. phen_bb_in_leaf(l, n)) THEN
+  ELSE IF (g_leaf(l) >  2.0 * g_leaf_0(n) .AND.                                &
+           .NOT. phen_bb_in_leaf(l, n)) THEN
     dphen          = -dtime_phen * g_grow(n)
     dphen          = MAX(dphen,(0.01 - phen(l)))
     g_leaf_phen(l) = -dphen / dtime_phen
@@ -340,6 +378,10 @@ DO j = 1,veg_pts
   IF (phen_bb_on(n) .AND. ALLOCATED(phen_dormant)) THEN
     IF (l_cold .AND. phen(l) <= 0.01 + 1.0e-6 .AND.                            &
         phen_bb_day(l,n) >= 0.0) phen_dormant(l,n) = 1.0
+
+    ! One-way senescence: the committed fall reaching the floor ends the
+    ! leaf season (MDK, 07/12/26).
+    IF (l_fall .AND. phen(l) <= 0.01 + 1.0e-6) phen_dormant(l,n) = 1.0
   END IF
 
   ! The debt cannot exceed the leaves missing from the full canopy.

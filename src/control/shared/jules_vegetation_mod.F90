@@ -1559,6 +1559,43 @@ REAL(KIND=real_jlslsm) ::                                                      &
       ! Given a step (down) function as input, the smoothed output has fallen
       ! to 1/e (37%) of the initial value after this number of days.
 
+! Vcmax dynamics during ontogeny (vcmax_ontogeny_mod): the photosynthetic
+! capacity of the canopy builds up after leaf-out and declines when the
+! leaves no longer pay their way, from the optimal synthesis of
+! photosynthetic protein (Detto & Xu 2020); for PFTs with budburst, autumn
+! leaf fall is a one-way senescence (Delpierre et al. 2009; phenol).
+! Any photosynthesis model; can_rad_mod = 1, 5, 6 or 7.
+!
+! MDK, 08/12/26
+INTEGER, PARAMETER ::                                                          &
+  ! Photosynthetic capacity from the PFT parameters from leaf-out, and the
+  ! standard cold leaf drop of leaf_lit and phenol.
+  vcmax_ontogeny_off = 0,                                                      &
+  ! Vcmax dynamics during ontogeny with one-way senescence.
+  vcmax_ontogeny_on = 1
+
+INTEGER ::                                                                     &
+  ! Chosen option (values above).
+  vcmax_ontogeny = vcmax_ontogeny_off
+
+REAL(KIND=real_jlslsm) ::                                                      &
+  ! Time constant of the antecedent marginal photosynthesis per unit
+  ! photosynthetic N (days).
+  vcmax_ont_an_days = 7.0,                                                     &
+  ! Ageing rate, the loss of leaf function (d-1; m in Detto & Xu 2020).
+  vcmax_ont_m = 0.005,                                                         &
+  ! Carbon cost of a unit of N delivered to the leaf (g C g-1 N; c_N in
+  ! Detto & Xu 2020).
+  vcmax_ont_cn = 5.0,                                                          &
+  ! Share of the photosynthetic N resorbed at leaf fall.
+  vcmax_ont_resorb = 0.5,                                                      &
+  ! Reference marginal photosynthesis per unit photosynthetic N (g C g-1 N
+  ! d-1), about a mature canopy's in early summer: a PFT reaches 90 % of
+  ! its mature photosynthetic N in vcmax_ont_t90 days at this gain, which
+  ! sets its synthesis cost curvature a0. Sites and years with a higher
+  ! gain mature faster.
+  vcmax_ont_an_ref = 3.5
+
 !-----------------------------------------------------------------------------
 ! Single namelist definition for UM and standalone
 !-----------------------------------------------------------------------------
@@ -1608,6 +1645,8 @@ NAMELIST  / jules_vegetation/                                                  &
     cd_leaf, c1_usuh, c2_usuh, c3_usuh, dsj_coef, dsv_coef, jv25_coef,         &
     act_j_coef, act_v_coef,                                                    &
     n_alloc_jmax, n_alloc_vcmax, n_day_photo_acclim,                           &
+    vcmax_ontogeny, vcmax_ont_an_days, vcmax_ont_m, vcmax_ont_cn,              &
+    vcmax_ont_resorb, vcmax_ont_an_ref,                                        &
     stanton_leaf, photo_acclim_model, photo_act_model, photo_jv_model,         &
     photo_model, stomata_model, l_spec_veg_z0, l_limit_canhc,                  &
 ! Not used in the UM yet
@@ -1776,6 +1815,7 @@ IF ( l_phenol .AND. phenol_period < 0 ) THEN
   CALL ereport("check_jules_vegetation", errcode,                              &
                'Phenology is on but phenol_period is not given')
 END IF
+
 ! Same for triffid_period if TRIFFID is on
 IF ( l_triffid .AND. triffid_period < 0 ) THEN
   errcode = 101
@@ -2684,6 +2724,35 @@ IF ( ximpair_stomatal_response == ximpair_damage_lowers_e .AND.                &
                '= 2 only')
 END IF
 
+! Vcmax dynamics during ontogeny. The one-way senescence of PFTs with
+! budburst acts in phenol, so it needs l_phenol (pftparm_io checks it there).
+!
+! MDK, 08/12/26
+SELECT CASE ( vcmax_ontogeny )
+CASE ( vcmax_ontogeny_off )
+  ! Nothing to check.
+CASE ( vcmax_ontogeny_on )
+  IF ( can_rad_mod == 4 ) THEN
+    errcode = 101
+    CALL ereport("check_jules_vegetation", errcode,                            &
+                 'vcmax_ontogeny = 1 requires can_rad_mod=1, 5, 6 or 7')
+  END IF
+
+  IF ( vcmax_ont_an_days < 1.0 .OR. vcmax_ont_m < 0.0 .OR.                     &
+       vcmax_ont_cn < 0.0 .OR. vcmax_ont_resorb < 0.0 .OR.                     &
+       vcmax_ont_resorb > 1.0 .OR. vcmax_ont_an_ref <= 0.0 ) THEN
+    errcode = 101
+    CALL ereport("check_jules_vegetation", errcode,                            &
+                 'vcmax_ontogeny: vcmax_ont_an_days >= 1, ' //                 &
+                 'vcmax_ont_m >= 0, vcmax_ont_cn >= 0, ' //                    &
+                 '0 <= vcmax_ont_resorb <= 1, vcmax_ont_an_ref > 0')
+  END IF
+CASE DEFAULT
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'Invalid value given for vcmax_ontogeny')
+END SELECT
+
 ! Johnson-Berry C3 leaves take the Farquhar path, so the factor scales Vcmax
 ! and Vqmax (held in jmax) as it scales Vcmax and Jmax. On the Collatz path
 ! (photo_model = 1) it scales Vcmax.
@@ -3363,6 +3432,20 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' n_day_photo_acclim = ',n_day_photo_acclim
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
+! MDK, 08/12/26
+WRITE(lineBuffer,*) ' vcmax_ontogeny = ',vcmax_ontogeny
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+
+IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
+  WRITE(lineBuffer,*) ' vcmax_ont_an_days = ',vcmax_ont_an_days,               &
+                      ' vcmax_ont_m = ',vcmax_ont_m
+  CALL jules_print('jules_vegetation_mod',lineBuffer)
+  WRITE(lineBuffer,*) ' vcmax_ont_cn = ',vcmax_ont_cn,                         &
+                      ' vcmax_ont_resorb = ',vcmax_ont_resorb,                 &
+                      ' vcmax_ont_an_ref = ',vcmax_ont_an_ref
+  CALL jules_print('jules_vegetation_mod',lineBuffer)
+END IF
+
 WRITE(lineBuffer,*) ' stomata_model = ',stomata_model
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3412,10 +3495,10 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 3
-INTEGER, PARAMETER :: n_int = 30
+INTEGER, PARAMETER :: n_int = 31
                                   ! The INTEGER items of my_namelist.
-INTEGER, PARAMETER :: n_real = 25 + (n_photo_coef * 5)
-                                  ! The REAL items: 25 scalars and the five
+INTEGER, PARAMETER :: n_real = 30 + (n_photo_coef * 5)
+                                  ! The REAL items: 30 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
 INTEGER, PARAMETER :: n_log = 69 + npft_max
                                   ! The LOGICAL items: 70 scalars and
@@ -3453,6 +3536,7 @@ TYPE :: my_namelist
   INTEGER :: photo_acclim_model
   INTEGER :: photo_act_model
   INTEGER :: photo_jv_model
+  INTEGER :: vcmax_ontogeny   ! MDK, 08/12/26
   INTEGER :: photo_model
   INTEGER :: stomata_model
   REAL(KIND=real_jlslsm) :: frac_min
@@ -3470,6 +3554,11 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: n_alloc_jmax
   REAL(KIND=real_jlslsm) :: n_alloc_vcmax
   REAL(KIND=real_jlslsm) :: n_day_photo_acclim
+  REAL(KIND=real_jlslsm) :: vcmax_ont_an_days   ! MDK, 08/12/26
+  REAL(KIND=real_jlslsm) :: vcmax_ont_m   ! MDK, 08/12/26
+  REAL(KIND=real_jlslsm) :: vcmax_ont_cn   ! MDK, 08/12/26
+  REAL(KIND=real_jlslsm) :: vcmax_ont_resorb   ! MDK, 08/12/26
+  REAL(KIND=real_jlslsm) :: vcmax_ont_an_ref   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: stanton_leaf
   REAL(KIND=real_jlslsm) :: som_hc_negligible_tol
   REAL(KIND=real_jlslsm) :: som_gl_max
@@ -3591,6 +3680,7 @@ IF (mype == 0) THEN
   my_nml % photo_acclim_model = photo_acclim_model
   my_nml % photo_act_model = photo_act_model
   my_nml % photo_jv_model     = photo_jv_model
+  my_nml % vcmax_ontogeny = vcmax_ontogeny   ! MDK, 08/12/26
   my_nml % photo_model     = photo_model
   my_nml % stomata_model   = stomata_model
   my_nml % frac_min        = frac_min
@@ -3608,6 +3698,11 @@ IF (mype == 0) THEN
   my_nml % n_alloc_jmax    = n_alloc_jmax
   my_nml % n_alloc_vcmax   = n_alloc_vcmax
   my_nml % n_day_photo_acclim = n_day_photo_acclim
+  my_nml % vcmax_ont_an_days = vcmax_ont_an_days
+  my_nml % vcmax_ont_m       = vcmax_ont_m
+  my_nml % vcmax_ont_cn      = vcmax_ont_cn
+  my_nml % vcmax_ont_resorb  = vcmax_ont_resorb
+  my_nml % vcmax_ont_an_ref  = vcmax_ont_an_ref
   my_nml % stanton_leaf    = stanton_leaf
   my_nml % som_hc_negligible_tol = som_hc_negligible_tol
   my_nml % som_gl_max = som_gl_max
@@ -3727,6 +3822,7 @@ IF (mype /= 0) THEN
   photo_acclim_model = my_nml % photo_acclim_model
   photo_act_model = my_nml % photo_act_model
   photo_jv_model     = my_nml % photo_jv_model
+  vcmax_ontogeny = my_nml % vcmax_ontogeny   ! MDK, 08/12/26
   photo_model     = my_nml % photo_model
   stomata_model   = my_nml % stomata_model
   frac_min        = my_nml % frac_min
@@ -3744,6 +3840,11 @@ IF (mype /= 0) THEN
   n_alloc_jmax    = my_nml % n_alloc_jmax
   n_alloc_vcmax   = my_nml % n_alloc_vcmax
   n_day_photo_acclim = my_nml % n_day_photo_acclim
+  vcmax_ont_an_days = my_nml % vcmax_ont_an_days
+  vcmax_ont_m       = my_nml % vcmax_ont_m
+  vcmax_ont_cn      = my_nml % vcmax_ont_cn
+  vcmax_ont_resorb  = my_nml % vcmax_ont_resorb
+  vcmax_ont_an_ref  = my_nml % vcmax_ont_an_ref
   stanton_leaf    = my_nml % stanton_leaf
   som_hc_negligible_tol = my_nml % som_hc_negligible_tol
   som_gl_max = my_nml % som_gl_max

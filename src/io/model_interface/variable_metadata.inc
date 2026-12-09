@@ -10565,7 +10565,7 @@ DATA metadata(813) / var_metadata(                                             &
 ! Metadata for vcmax, jmax, anetc, anetl_top and anetl_bot (canopy_diag_mod,
 ! l_photo_diag)
 !
-! MDK, 30/10/26
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(814) / var_metadata(                                             &
 ! String identifier
@@ -10573,7 +10573,7 @@ DATA metadata(814) / var_metadata(                                             &
 ! Variable type
     var_type_pft,                                                              &
 ! Long name
-    "Vcmax of a top-of-canopy leaf at tstar",                                  &
+    "Canopy Vcmax as used, per top-of-canopy leaf (N-weighted)",               &
 ! Units
     "mol CO2 m-2 s-1"                                                          &
   ) /
@@ -10988,6 +10988,123 @@ DATA metadata(846) / var_metadata(                                             &
     "Capacitance store: flow at commit vs last pass, relative to E",           &
 ! Units
     "-"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for vcmax_ont_phi (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(867) / var_metadata(                                             &
+! String identifier
+    'vcmax_ont_phi',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Vcmax ontogeny: photosynthetic N as a fraction of mature",                &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for vcmax_ont_an (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(868) / var_metadata(                                             &
+! String identifier
+    'vcmax_ont_an',                                                            &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Vcmax ontogeny: antecedent marginal GPP per unit photo N",                &
+! Units
+    "g C g-1 N d-1"                                                            &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for vcmax_ont_lai (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(869) / var_metadata(                                             &
+! String identifier
+    'vcmax_ont_lai',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Vcmax ontogeny: LAI at the last time step",                               &
+! Units
+    "m2 m-2"                                                                   &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for vcmax_ont_syn (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(870) / var_metadata(                                             &
+! String identifier
+    'vcmax_ont_syn',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Vcmax ontogeny: synthesis of photosynthetic N per leaf area",             &
+! Units
+    "g N m-2 d-1"                                                              &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for vcmax_ont_cost (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(871) / var_metadata(                                             &
+! String identifier
+    'vcmax_ont_cost',                                                          &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Vcmax ontogeny: shadow cost of synthesis (not in NPP)",                   &
+! Units
+    "g C m-2 d-1"                                                              &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for phen_sen_s (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(872) / var_metadata(                                             &
+! String identifier
+    'phen_sen_s',                                                              &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "One-way senescence: senescence sum S (Delpierre et al. 2009)",            &
+! Units
+    "degC**x d"                                                                &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for phen_sen_day (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(873) / var_metadata(                                             &
+! String identifier
+    'phen_sen_day',                                                            &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "One-way senescence: commitment day of year (-1 = not committed)",         &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for phen_sen_phen0 (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(874) / var_metadata(                                             &
+! String identifier
+    'phen_sen_phen0',                                                          &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "One-way senescence: canopy fraction at commitment (-1 = not set)",        &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for phen_sen_stage (vcmax_ontogeny; MDK, 08/12/26)
+!-----------------------------------------------------------------------------
+DATA metadata(875) / var_metadata(                                             &
+! String identifier
+    'phen_sen_stage',                                                          &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "One-way senescence: 0 in leaf, 1 committed and falling, 2 dormant",       &
+! Units
+    "1"                                                                        &
   ) /
 #endif
 !-----------------------------------------------------------------------------
