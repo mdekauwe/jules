@@ -4178,7 +4178,8 @@ CASE ( 7 )
                                ko_sun_lt, km_sun_lt, vcmax_sun_2l, je_sun,     &
                                rd_sun, qs_sun_lt, dq_sun_lt,                   &
                                f_vcmax_down = f_vcmax_down,                    &
-                               rd25_per_nleaf = rd25_per_nleaf )
+                               rd25_per_nleaf = rd25_per_nleaf,                &
+                               jmax_out = jmax_sun_2l )
       CALL leaf_class_at_temp( ft, land_pts, veg_pts, veg_index,               &
                                pft_photo_model, t_shd_lt, oa, actj, actv, dsj, &
                                dsv, jv25, nleaf_top, nweight_shd_2l, i2_shd,   &
@@ -4186,7 +4187,8 @@ CASE ( 7 )
                                ko_shd_lt, km_shd_lt, vcmax_shd_2l, je_shd,     &
                                rd_shd, qs_shd_lt, dq_shd_lt,                   &
                                f_vcmax_down = f_vcmax_down,                    &
-                               rd25_per_nleaf = rd25_per_nleaf )
+                               rd25_per_nleaf = rd25_per_nleaf,                &
+                               jmax_out = jmax_shd_2l )
     END IF
 
     !-------------------------------------------------------------------------
@@ -6984,7 +6986,8 @@ SUBROUTINE leaf_class_at_temp( ft, land_pts, veg_pts, veg_index,               &
                                pft_photo_model, t_leaf, oa, actj, actv, dsj,   &
                                dsv, jv25, nleaf_top, nw, i2c, pstar, q_c,      &
                                dq_min, ccp, kc, ko, km, vcmax_c, je_c, rd_c,   &
-                               qs_c, dq_c, f_vcmax_down, rd25_per_nleaf )
+                               qs_c, dq_c, f_vcmax_down, rd25_per_nleaf,       &
+                               jmax_out )
 
 ! Work out the photosynthesis inputs of one set of leaves (sunlit or
 ! shaded) at their own temperature t_leaf, for the leaf energy balance
@@ -7028,6 +7031,9 @@ REAL(KIND=real_jlslsm), INTENT(IN), OPTIONAL :: f_vcmax_down(land_pts)
 REAL(KIND=real_jlslsm), INTENT(IN) :: rd25_per_nleaf(land_pts)
     ! GlobResp leaf Rd at 25 degC per unit of leaf nitrogen
     ! (leaf_resp_model 2; rd25_globresp).
+
+REAL(KIND=real_jlslsm), INTENT(OUT), OPTIONAL :: jmax_out(land_pts)
+    ! Class total of Jmax at t_leaf (mol CO2 m-2 s-1).
 
 REAL(KIND=real_jlslsm) ::                                                      &
   acr0(land_pts), denom_t(land_pts), qtenf_t(land_pts), vtemp(land_pts),       &
@@ -7076,6 +7082,7 @@ DO m = 1,veg_pts
   jmax_c(l)  = jmax_t(l)  * nw(l)
   rd_c(l)    = rd_t(l)    * nw(l)
 END DO
+IF ( PRESENT(jmax_out) ) jmax_out(:) = jmax_c(:)
 
 IF ( pft_photo_model == photo_farquhar ) THEN
   CALL calc_electron_flux( land_pts, veg_pts, veg_index, i2c, jmax_c, je_c )
