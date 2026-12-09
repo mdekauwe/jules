@@ -1562,21 +1562,27 @@ REAL(KIND=real_jlslsm) ::                                                      &
 ! Vcmax dynamics during ontogeny (vcmax_ontogeny_mod): the photosynthetic
 ! capacity of the canopy builds up after leaf-out and declines when the
 ! leaves no longer pay their way, from the optimal synthesis of
-! photosynthetic protein (Detto & Xu 2020); for PFTs with budburst, autumn
-! leaf fall is a one-way senescence (Delpierre et al. 2009; phenol).
+! photosynthetic protein (Detto & Xu 2020). With l_vcmax_ont_sen, autumn
+! leaf fall of PFTs with budburst is a one-way senescence (Delpierre et al.
+! 2009; phenol); without it, leaf fall is the standard cold leaf drop.
 ! Any photosynthesis model; can_rad_mod = 1, 5, 6 or 7.
 !
-! MDK, 08/12/26
+! MDK, 09/12/26
 INTEGER, PARAMETER ::                                                          &
   ! Photosynthetic capacity from the PFT parameters from leaf-out, and the
   ! standard cold leaf drop of leaf_lit and phenol.
   vcmax_ontogeny_off = 0,                                                      &
-  ! Vcmax dynamics during ontogeny with one-way senescence.
+  ! Vcmax dynamics during ontogeny.
   vcmax_ontogeny_on = 1
 
 INTEGER ::                                                                     &
   ! Chosen option (values above).
   vcmax_ontogeny = vcmax_ontogeny_off
+
+LOGICAL ::                                                                     &
+  ! .TRUE.: with vcmax_ontogeny = 1, autumn leaf fall of PFTs with budburst
+  ! is the one-way senescence of phen_budburst_mod.
+  l_vcmax_ont_sen = .FALSE.
 
 REAL(KIND=real_jlslsm) ::                                                      &
   ! Time constant of the antecedent marginal photosynthesis per unit
@@ -1646,7 +1652,7 @@ NAMELIST  / jules_vegetation/                                                  &
     act_j_coef, act_v_coef,                                                    &
     n_alloc_jmax, n_alloc_vcmax, n_day_photo_acclim,                           &
     vcmax_ontogeny, vcmax_ont_an_days, vcmax_ont_m, vcmax_ont_cn,              &
-    vcmax_ont_resorb, vcmax_ont_an_ref,                                        &
+    vcmax_ont_resorb, vcmax_ont_an_ref, l_vcmax_ont_sen,                       &
     stanton_leaf, photo_acclim_model, photo_act_model, photo_jv_model,         &
     photo_model, stomata_model, l_spec_veg_z0, l_limit_canhc,                  &
 ! Not used in the UM yet
@@ -2725,9 +2731,10 @@ IF ( ximpair_stomatal_response == ximpair_damage_lowers_e .AND.                &
 END IF
 
 ! Vcmax dynamics during ontogeny. The one-way senescence of PFTs with
-! budburst acts in phenol, so it needs l_phenol (pftparm_io checks it there).
+! budburst (l_vcmax_ont_sen) acts in phenol, so it needs l_phenol
+! (pftparm_io checks it there).
 !
-! MDK, 08/12/26
+! MDK, 09/12/26
 SELECT CASE ( vcmax_ontogeny )
 CASE ( vcmax_ontogeny_off )
   ! Nothing to check.
@@ -2752,6 +2759,12 @@ CASE DEFAULT
   CALL ereport("check_jules_vegetation", errcode,                              &
                'Invalid value given for vcmax_ontogeny')
 END SELECT
+
+IF ( l_vcmax_ont_sen .AND. vcmax_ontogeny /= vcmax_ontogeny_on ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'l_vcmax_ont_sen requires vcmax_ontogeny = 1')
+END IF
 
 ! Johnson-Berry C3 leaves take the Farquhar path, so the factor scales Vcmax
 ! and Vqmax (held in jmax) as it scales Vcmax and Jmax. On the Collatz path
@@ -3432,7 +3445,7 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' n_day_photo_acclim = ',n_day_photo_acclim
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
-! MDK, 08/12/26
+! MDK, 09/12/26
 WRITE(lineBuffer,*) ' vcmax_ontogeny = ',vcmax_ontogeny
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3443,6 +3456,8 @@ IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
   WRITE(lineBuffer,*) ' vcmax_ont_cn = ',vcmax_ont_cn,                         &
                       ' vcmax_ont_resorb = ',vcmax_ont_resorb,                 &
                       ' vcmax_ont_an_ref = ',vcmax_ont_an_ref
+  CALL jules_print('jules_vegetation_mod',lineBuffer)
+  WRITE(lineBuffer,*) ' l_vcmax_ont_sen = ',l_vcmax_ont_sen
   CALL jules_print('jules_vegetation_mod',lineBuffer)
 END IF
 
@@ -3500,7 +3515,7 @@ INTEGER, PARAMETER :: n_int = 31
 INTEGER, PARAMETER :: n_real = 30 + (n_photo_coef * 5)
                                   ! The REAL items: 30 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 69 + npft_max
+INTEGER, PARAMETER :: n_log = 70 + npft_max
                                   ! The LOGICAL items: 70 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
@@ -3644,6 +3659,7 @@ TYPE :: my_namelist
   LOGICAL :: l_limit_canhc
   LOGICAL :: l_sugar
   LOGICAL :: l_red
+  LOGICAL :: l_vcmax_ont_sen   ! MDK, 09/12/26
 END TYPE my_namelist
 
 TYPE (my_namelist) :: my_nml
@@ -3797,6 +3813,7 @@ IF (mype == 0) THEN
   my_nml % l_limit_canhc   = l_limit_canhc
   my_nml % l_sugar         = l_sugar
   my_nml % l_red           = l_red
+  my_nml % l_vcmax_ont_sen = l_vcmax_ont_sen   ! MDK, 09/12/26
 END IF
 
 CALL mpl_bcast(my_nml,1,mpl_nml_type,0,my_comm,icode)
@@ -3939,6 +3956,7 @@ IF (mype /= 0) THEN
   l_limit_canhc   = my_nml % l_limit_canhc
   l_sugar         = my_nml % l_sugar
   l_red           = my_nml % l_red
+  l_vcmax_ont_sen = my_nml % l_vcmax_ont_sen   ! MDK, 09/12/26
 END IF
 
 CALL mpl_type_free(mpl_nml_type,icode)

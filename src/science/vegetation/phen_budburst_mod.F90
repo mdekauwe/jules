@@ -151,21 +151,22 @@ END FUNCTION phen_bb_on
 
 !-----------------------------------------------------------------------------
 ! True when PFT n has budburst and one-way senescence (vcmax_ontogeny = 1,
-! vcmax_ont_pft = 1).
+! l_vcmax_ont_sen, vcmax_ont_pft = 1).
 !
-! MDK, 08/12/26
+! MDK, 09/12/26
 !-----------------------------------------------------------------------------
 LOGICAL FUNCTION phen_sen_on( n )
 
-USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_on
+USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_on,            &
+                                l_vcmax_ont_sen
 USE pftparm, ONLY: vcmax_ont_pft
 
 IMPLICIT NONE
 
 INTEGER, INTENT(IN) :: n
 
-phen_sen_on = vcmax_ontogeny == vcmax_ontogeny_on .AND. phen_bb_on(n)        &
-              .AND. vcmax_ont_pft(n) == 1
+phen_sen_on = vcmax_ontogeny == vcmax_ontogeny_on .AND. l_vcmax_ont_sen      &
+              .AND. phen_bb_on(n) .AND. vcmax_ont_pft(n) == 1
 
 END FUNCTION phen_sen_on
 
