@@ -184,10 +184,12 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'phen_shed_debt',                                       &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
+           'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl',                                &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
-           't_leaf_sun_pft', 't_leaf_shd_pft' )
+           't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
+           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai' )
   ndims = 2
   dim_names(1:ndims) = [ land_dim_name, pft_dim_name ]
   dim_sizes(1:ndims) = [ global_land_pts, npft ]

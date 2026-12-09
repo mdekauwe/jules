@@ -34,6 +34,7 @@ USE plant_water_store_mod, ONLY: store_q, store_w, store_unset, store_c,       &
                                  store_w_xyl, store_q_xyl
 USE water_constants_mod, ONLY: Water_kg_per_mol
 USE phen_budburst_mod, ONLY: phen_gdd, phen_bb_day, phen_dormant
+USE phen_budburst_mod, ONLY: phen_sen_s, phen_sen_day, phen_sen_phen0
 USE triffid_hydmort_mod, ONLY: hydmort_g_pft, hydmort_m_pft,                   &
                                hydmort_dead_pft, hydmort_plc_peak,             &
                                hydmort_pref
@@ -84,6 +85,8 @@ USE canopy_diag_mod, ONLY: psi_leaf_sun_pft, psi_leaf_shd_pft
 USE stom_opt_jls_mod, ONLY: som_lambda_eff_pft
 USE jules_vegetation_mod, ONLY: l_ximpair_seg_memory
 USE pftparm, ONLY: seg_kfac, seg_rel_k
+USE vcmax_ontogeny_mod, ONLY: vont_phi, vont_an, vont_lai, vont_syn,           &
+                              vont_cost
 USE xylem_hydraulics_CW_jls_mod, ONLY: xylem_f
 USE xylem_impairment_mod, ONLY: leaf_conductance_impaired_jls
 USE jules_vegetation_mod, ONLY: xylem_impairment_none
@@ -3916,6 +3919,36 @@ CASE ( 'psi_root_extreme' )
   cube_land = cube_from_array(workspace_pft)
   cube = map_from_land(cube_land)
 
+CASE ( 'vcmax_ont_phi' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(vont_phi) ) workspace_pft(:,:) = vont_phi
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'vcmax_ont_an' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(vont_an) ) workspace_pft(:,:) = vont_an
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'vcmax_ont_lai' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(vont_lai) ) workspace_pft(:,:) = vont_lai
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'vcmax_ont_syn' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(vont_syn) ) workspace_pft(:,:) = vont_syn
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'vcmax_ont_cost' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(vont_cost) ) workspace_pft(:,:) = vont_cost
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
 CASE ( 'ximpair_lock' )
   workspace_pft(:,:) = 0.0
   IF ( ALLOCATED(ximpair_lock) ) workspace_pft(:,:) = ximpair_lock
@@ -4067,6 +4100,38 @@ CASE ( 'phen_bb_day' )
 CASE ( 'phen_dormant' )
   workspace_pft(:,:) = 0.0
   IF ( ALLOCATED(phen_dormant) ) workspace_pft(:,:) = phen_dormant
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+! One-way senescence: the sum, the commitment day, the canopy fraction at
+! commitment, and the stage (0 in leaf, 1 committed and falling, 2
+! dormant).
+!
+! MDK, 07/12/26
+CASE ( 'phen_sen_s' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(phen_sen_s) ) workspace_pft(:,:) = phen_sen_s
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'phen_sen_day' )
+  workspace_pft(:,:) = -1.0
+  IF ( ALLOCATED(phen_sen_day) ) workspace_pft(:,:) = phen_sen_day
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'phen_sen_phen0' )
+  workspace_pft(:,:) = -1.0
+  IF ( ALLOCATED(phen_sen_phen0) ) workspace_pft(:,:) = phen_sen_phen0
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'phen_sen_stage' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(phen_sen_day) ) THEN
+    WHERE ( phen_sen_day >= 0.0 ) workspace_pft = 1.0
+    WHERE ( phen_dormant > 0.5 ) workspace_pft = 2.0
+  END IF
   cube_land = cube_from_array(workspace_pft)
   cube = map_from_land(cube_land)
 

@@ -74,8 +74,13 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
 ! Parameters for phoyosynthesis and respiration.
 !-----------------------------------------------------------------------------
 INTEGER, ALLOCATABLE ::                                                        &
- c3(:)           ! Flag for C3 types: 1 for C3 Plants,
+ c3(:)                                                                         &
+                 ! Flag for C3 types: 1 for C3 Plants,
 !                    0 for C4 Plants.
+,vcmax_ont_pft(:)
+                 ! Vcmax dynamics during ontogeny for this PFT when
+                 !  vcmax_ontogeny = 1: 1 on, 0 off (phi 1 and the
+                 !  standard leaf drop). MDK, 08/12/26
 
 REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
  alpha(:)                                                                      &
@@ -695,6 +700,28 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  !  area over the sapwood area. Unset (< 0): all the wood's
                  !  lumens, 1 - wood_density / 1500.
                  !  MDK, 12/11/26
+,leaf_width(:)                                                                 &
+                 ! Width of the leaf (m), for its boundary layer
+                 !  conductance in the leaf energy balance (l_leaf_temp).
+                 !  Unset (< 0): the jules_vegetation value leaf_width.
+                 !  MDK, 24/11/26
+,vcmax_ont_kd(:)                                                               &
+                 ! Vcmax dynamics during ontogeny (vcmax_ontogeny):
+                 !  first-order turnover rate of photosynthetic protein
+                 !  (d-1; k_d in Detto & Xu 2020, Eqn 4).
+,vcmax_ont_t90(:)                                                              &
+                 ! vcmax_ontogeny: days from budburst for the leaves to
+                 !  reach 90 % of their mature photosynthetic N at the
+                 !  reference marginal photosynthesis vcmax_ont_an_ref; it
+                 !  sets the synthesis cost curvature a0 (Detto & Xu 2020,
+                 !  Eqn 12a).
+,vcmax_ont_phi0(:)                                                             &
+                 ! vcmax_ontogeny: photosynthetic N of new leaf area, as a
+                 !  fraction of the mature leaf's.
+,vcmax_ont_chl(:)                                                              &
+                 ! vcmax_ontogeny: chlorophyll of the mature top leaf
+                 !  (umol m-2).
+                 !  MDK, 08/12/26
 ,nsc_t_grow_zero(:)                                                           &
 ,nsc_t_grow_full(:)                                                           &
                  ! Cold limit on the growth sink (degC, daily running mean
@@ -792,6 +819,29 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  !  (< -1e29) = no budburst gate (standard TRIFFID).
                  !
                  !  MDK, 20/10/26
+,phen_sen_pstart(:)                                                           &
+                 ! vcmax_ontogeny = 1: day length (h) below which the
+                 !  senescence sum accumulates, after the year's longest day.
+,phen_sen_tb(:)                                                               &
+                 ! vcmax_ontogeny = 1: highest daily mean air temperature
+                 !  (degC) at which the senescence sum grows.
+,phen_sen_x(:)                                                                &
+                 ! vcmax_ontogeny = 1: exponent of (T_b - T) in the daily
+                 !  rate.
+,phen_sen_y(:)                                                                &
+                 ! vcmax_ontogeny = 1: exponent of the photoperiod factor in
+                 !  the daily rate (0 = no photoperiod factor).
+,phen_sen_fp(:)                                                               &
+                 ! vcmax_ontogeny = 1: photoperiod factor, 1 = P / P_start,
+                 !  2 = 1 - P / P_start.
+,phen_sen_ycrit(:)                                                            &
+                 ! vcmax_ontogeny = 1: senescence sum at commitment
+                 !  (colouring, Y90 of Delpierre et al. 2009; (degC)**x d).
+,phen_sen_fall_days(:)                                                        &
+                 ! vcmax_ontogeny = 1: days from commitment until the canopy
+                 !  reaches its floor (linear fall).
+                 !
+                 !  MDK, 08/12/26
 ,nsc_cmax(:)                                                                  &
                  ! Store capacity C_max (kg C m-2 of the PFT); > 0 sets it
                  !  directly (e.g. from measured NSC concentrations times
@@ -1088,6 +1138,7 @@ ALLOCATE( act_vcmax(npft))
 ALLOCATE( alpha(npft))
 ALLOCATE( alpha_elec(npft))
 ALLOCATE( c3(npft))
+ALLOCATE( vcmax_ont_pft(npft))   ! MDK, 08/12/26
 ALLOCATE( can_struct_a(npft))
 ALLOCATE( deact_jmax(npft))
 ALLOCATE( deact_vcmax(npft))
@@ -1109,6 +1160,7 @@ ALLOCATE( tlow(npft))
 ALLOCATE( tupp(npft))
 
 c3(:)           = imdi
+vcmax_ont_pft(:) = 1   ! MDK, 08/12/26
 act_jmax(:)     = rmdi
 act_vcmax(:)    = rmdi
 alpha(:)        = rmdi
@@ -1351,6 +1403,9 @@ ALLOCATE( nsc_psi_turg_full(npft))
 ALLOCATE( nsc_psi_turg_zero(npft))
 ALLOCATE( wood_density(npft))
 ALLOCATE( xyl_lumen_frac(npft))
+ALLOCATE( leaf_width(npft))
+ALLOCATE( vcmax_ont_kd(npft), vcmax_ont_t90(npft), vcmax_ont_phi0(npft),       &
+          vcmax_ont_chl(npft))
 ALLOCATE( rd_r0(npft))
 ALLOCATE( nsc_t_grow_zero(npft))
 ALLOCATE( nsc_t_grow_full(npft))
@@ -1383,6 +1438,9 @@ ALLOCATE( phen_bb_doy(npft))
 ALLOCATE( phen_bb_gdd(npft))
 ALLOCATE( phen_bb_tbase(npft))
 ALLOCATE( phen_bb_min_days(npft))
+ALLOCATE( phen_sen_pstart(npft), phen_sen_tb(npft), phen_sen_x(npft),       &
+          phen_sen_y(npft), phen_sen_fp(npft), phen_sen_ycrit(npft),          &
+          phen_sen_fall_days(npft))
 
 leaf_crit(:) = 0.0
 pft_conductance_model(:) = 0
@@ -1435,6 +1493,11 @@ nsc_psi_turg_full(:) = -1.0e30
 nsc_psi_turg_zero(:) = -1.0e30
 wood_density(:) = -1.0e30
 xyl_lumen_frac(:) = -1.0
+leaf_width(:) = -1.0
+vcmax_ont_kd(:) = 0.03
+vcmax_ont_t90(:) = 50.0
+vcmax_ont_phi0(:) = 0.1
+vcmax_ont_chl(:) = 450.0
 rd_r0(:) = -1.0e30
 nsc_t_grow_zero(:) = -1.0e30
 nsc_t_grow_full(:) = -1.0e30
@@ -1475,6 +1538,15 @@ phen_bb_doy(:) = -1.0e30
 phen_bb_gdd(:) = -1.0e30
 phen_bb_tbase(:) = 0.0
 phen_bb_min_days(:) = 0.0
+! One-way senescence: Delpierre et al. (2009, Table 3) generic deciduous
+! broadleaf set, for species without their own (MDK, 08/12/26).
+phen_sen_pstart(:) = 12.5
+phen_sen_tb(:) = 28.5
+phen_sen_x(:) = 2.0
+phen_sen_y(:) = 2.0
+phen_sen_fp(:) = 1.0
+phen_sen_ycrit(:) = 8268.0
+phen_sen_fall_days(:) = 18.0
 
 ! SOX parameters
 ALLOCATE( sox_a(npft))
@@ -1825,6 +1897,16 @@ WRITE(lineBuffer,*)' wood_density = ',wood_density
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' xyl_lumen_frac = ',xyl_lumen_frac
 CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' leaf_width = ',leaf_width
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' vcmax_ont_kd = ',vcmax_ont_kd,                            &
+                   ' vcmax_ont_t90 = ',vcmax_ont_t90
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' vcmax_ont_pft = ',vcmax_ont_pft
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' vcmax_ont_phi0 = ',vcmax_ont_phi0,                        &
+                   ' vcmax_ont_chl = ',vcmax_ont_chl
+CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' rd_r0 = ',rd_r0
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' nsc_t_grow_zero = ',nsc_t_grow_zero
@@ -1904,6 +1986,20 @@ CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' phen_bb_tbase = ',phen_bb_tbase
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' phen_bb_min_days = ',phen_bb_min_days
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_pstart = ',phen_sen_pstart
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_tb = ',phen_sen_tb
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_x = ',phen_sen_x
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_y = ',phen_sen_y
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_fp = ',phen_sen_fp
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_ycrit = ',phen_sen_ycrit
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' phen_sen_fall_days = ',phen_sen_fall_days
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' ximpair_psi_driver = ',ximpair_psi_driver
 CALL jules_print('pftparm',lineBuffer)

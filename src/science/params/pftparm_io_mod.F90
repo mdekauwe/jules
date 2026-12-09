@@ -57,6 +57,8 @@ INTEGER ::                                                                     &
   pft_xylem_impairment_model_io(npft_max) = imdi,                              & ! JBaguley
   ximpair_psi_driver_io(npft_max) = imdi,                                      &
   ximpair_reset_mmdd_io(npft_max) = imdi,                                      &
+  ! Vcmax dynamics during ontogeny for the PFT: 1 on, 0 off (MDK, 08/12/26).
+  vcmax_ont_pft_io(npft_max) = imdi,                                           &
   seg_root_vc_io(npft_max) = 0
       ! Root segment vulnerability curve (l_som_plant_segments):
       !   0: from p50_root_io / p88_root_io as given
@@ -304,6 +306,11 @@ REAL(KIND=real_jlslsm) ::                                                      &
   nsc_psi_turg_zero_io(npft_max) = rmdi,                                       &
   wood_density_io(npft_max) = rmdi,                                            &
   xyl_lumen_frac_io(npft_max) = rmdi,                                          &
+  leaf_width_io(npft_max) = rmdi,                                              &
+  vcmax_ont_kd_io(npft_max) = rmdi,                                            &
+  vcmax_ont_t90_io(npft_max) = rmdi,                                           &
+  vcmax_ont_phi0_io(npft_max) = rmdi,                                          &
+  vcmax_ont_chl_io(npft_max) = rmdi,                                           &
   rd_r0_io(npft_max) = rmdi,                                                   &
   nsc_t_grow_zero_io(npft_max) = rmdi,                                         &
   nsc_t_grow_full_io(npft_max) = rmdi,                                         &
@@ -344,7 +351,14 @@ REAL(KIND=real_jlslsm) ::                                                      &
   phen_bb_doy_io(npft_max) = rmdi,                                             &
   phen_bb_gdd_io(npft_max) = rmdi,                                             &
   phen_bb_tbase_io(npft_max) = rmdi,                                           &
-  phen_bb_min_days_io(npft_max) = rmdi
+  phen_bb_min_days_io(npft_max) = rmdi,                                       &
+  phen_sen_pstart_io(npft_max) = rmdi,                                        &
+  phen_sen_tb_io(npft_max) = rmdi,                                            &
+  phen_sen_x_io(npft_max) = rmdi,                                             &
+  phen_sen_y_io(npft_max) = rmdi,                                             &
+  phen_sen_fp_io(npft_max) = rmdi,                                            &
+  phen_sen_ycrit_io(npft_max) = rmdi,                                         &
+  phen_sen_fall_days_io(npft_max) = rmdi
 
 ! Retired: the sensitivity of the canopy cap on the locked-in xylem loss
 ! (l_ximpair_leaf_loss), replaced by the Trugman response
@@ -429,7 +443,9 @@ NAMELIST  / jules_pftparm/                                                     &
   nsc_g_starv_io,                                                              &
   hydmort_mu_io, hydmort_width_io, hydmort_plc_bg_io,                          &
   nsc_psi_turg_full_io, nsc_psi_turg_zero_io, nsc_t_grow_zero_io,              &
-  wood_density_io, xyl_lumen_frac_io, rd_r0_io,                                &
+  wood_density_io, xyl_lumen_frac_io, rd_r0_io, leaf_width_io,                 &
+  vcmax_ont_kd_io, vcmax_ont_t90_io, vcmax_ont_phi0_io, vcmax_ont_chl_io,      &
+  vcmax_ont_pft_io,                                                            &
   nsc_t_grow_full_io, nsc_overflow_resp_io,                                    &
   nsc_grow_start_doy_io, nsc_grow_end_doy_io, nsc_flush_start_doy_io,         &
   nsc_flush_days_io,                                                          &
@@ -446,6 +462,8 @@ NAMELIST  / jules_pftparm/                                                     &
   ctmax_1h_io, z_tdt_io, tcrit_heat_io, krep_ref_io, krep_dec_io,              &
   krep_t_hi_io, shed_heat_sens_io, shed_heat_fmin_io, shed_heat_tau_io,        &
   phen_bb_doy_io, phen_bb_gdd_io, phen_bb_tbase_io, phen_bb_min_days_io,     &
+  phen_sen_pstart_io, phen_sen_tb_io, phen_sen_x_io, phen_sen_y_io,           &
+  phen_sen_fp_io, phen_sen_ycrit_io, phen_sen_fall_days_io,                   &
   ximpair_leaf_sens_io
 
 CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName='PFTPARM_IO'
@@ -481,16 +499,16 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 2
-INTEGER, PARAMETER :: n_int = 8 * npft_max ! = the INTEGER arrays in
+INTEGER, PARAMETER :: n_int = 9 * npft_max ! = the INTEGER arrays in
                                           ! my_namelist: c3, irrig_pft,
                                           ! orient, pft_conductance_model,
                                           ! pft_xylem_impairment_model,
                                           ! ximpair_psi_driver,
                                           ! ximpair_reset_mmdd,
-                                          ! seg_root_vc
+                                          ! seg_root_vc, vcmax_ont_pft
                                           !
-                                          ! MDK, 26/10/26
-INTEGER, PARAMETER :: n_real = 197 * npft_max ! = the REAL arrays in
+                                          ! MDK, 08/12/26
+INTEGER, PARAMETER :: n_real = 209 * npft_max ! = the REAL arrays in
                                              ! my_namelist (all REAL
                                              ! pftparm arrays incl. xylem
                                              ! impairment, the store and
@@ -509,6 +527,7 @@ TYPE :: my_namelist
   INTEGER :: ximpair_psi_driver_io(npft_max)
   INTEGER :: ximpair_reset_mmdd_io(npft_max)
   INTEGER :: seg_root_vc_io(npft_max)
+  INTEGER :: vcmax_ont_pft_io(npft_max)   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: a_wl_io(npft_max)
   REAL(KIND=real_jlslsm) :: a_ws_io(npft_max)
   REAL(KIND=real_jlslsm) :: act_jmax_io(npft_max)
@@ -665,6 +684,11 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: nsc_psi_turg_zero_io(npft_max)
   REAL(KIND=real_jlslsm) :: wood_density_io(npft_max)
   REAL(KIND=real_jlslsm) :: xyl_lumen_frac_io(npft_max)
+  REAL(KIND=real_jlslsm) :: leaf_width_io(npft_max)
+  REAL(KIND=real_jlslsm) :: vcmax_ont_kd_io(npft_max)
+  REAL(KIND=real_jlslsm) :: vcmax_ont_t90_io(npft_max)
+  REAL(KIND=real_jlslsm) :: vcmax_ont_phi0_io(npft_max)
+  REAL(KIND=real_jlslsm) :: vcmax_ont_chl_io(npft_max)
   REAL(KIND=real_jlslsm) :: rd_r0_io(npft_max)
   REAL(KIND=real_jlslsm) :: nsc_t_grow_zero_io(npft_max)
   REAL(KIND=real_jlslsm) :: nsc_t_grow_full_io(npft_max)
@@ -706,6 +730,13 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: phen_bb_gdd_io(npft_max)
   REAL(KIND=real_jlslsm) :: phen_bb_tbase_io(npft_max)
   REAL(KIND=real_jlslsm) :: phen_bb_min_days_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_pstart_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_tb_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_x_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_y_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_fp_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_ycrit_io(npft_max)
+  REAL(KIND=real_jlslsm) :: phen_sen_fall_days_io(npft_max)
 END TYPE my_namelist
 
 TYPE (my_namelist) :: my_nml
@@ -757,6 +788,7 @@ IF (mype == 0) THEN
   my_nml % ximpair_psi_driver_io = ximpair_psi_driver_io
   my_nml % ximpair_reset_mmdd_io = ximpair_reset_mmdd_io
   my_nml % seg_root_vc_io = seg_root_vc_io
+  my_nml % vcmax_ont_pft_io = vcmax_ont_pft_io
   my_nml % dcatch_dlai_io = dcatch_dlai_io
   my_nml % deact_jmax_io  = deact_jmax_io
   my_nml % deact_vcmax_io = deact_vcmax_io
@@ -888,6 +920,11 @@ IF (mype == 0) THEN
   my_nml % nsc_psi_turg_zero_io = nsc_psi_turg_zero_io
   my_nml % wood_density_io = wood_density_io
   my_nml % xyl_lumen_frac_io = xyl_lumen_frac_io
+  my_nml % leaf_width_io = leaf_width_io
+  my_nml % vcmax_ont_kd_io = vcmax_ont_kd_io
+  my_nml % vcmax_ont_t90_io = vcmax_ont_t90_io
+  my_nml % vcmax_ont_phi0_io = vcmax_ont_phi0_io
+  my_nml % vcmax_ont_chl_io = vcmax_ont_chl_io
   my_nml % rd_r0_io = rd_r0_io
   my_nml % nsc_t_grow_zero_io = nsc_t_grow_zero_io
   my_nml % nsc_t_grow_full_io = nsc_t_grow_full_io
@@ -929,6 +966,13 @@ IF (mype == 0) THEN
   my_nml % phen_bb_gdd_io = phen_bb_gdd_io
   my_nml % phen_bb_tbase_io = phen_bb_tbase_io
   my_nml % phen_bb_min_days_io = phen_bb_min_days_io
+  my_nml % phen_sen_pstart_io = phen_sen_pstart_io
+  my_nml % phen_sen_tb_io = phen_sen_tb_io
+  my_nml % phen_sen_x_io = phen_sen_x_io
+  my_nml % phen_sen_y_io = phen_sen_y_io
+  my_nml % phen_sen_fp_io = phen_sen_fp_io
+  my_nml % phen_sen_ycrit_io = phen_sen_ycrit_io
+  my_nml % phen_sen_fall_days_io = phen_sen_fall_days_io
 END IF
 
 CALL mpl_bcast(my_nml,1,mpl_nml_type,0,my_comm,icode)
@@ -968,6 +1012,7 @@ IF (mype /= 0) THEN
   ximpair_psi_driver_io = my_nml % ximpair_psi_driver_io
   ximpair_reset_mmdd_io = my_nml % ximpair_reset_mmdd_io
   seg_root_vc_io = my_nml % seg_root_vc_io
+  vcmax_ont_pft_io = my_nml % vcmax_ont_pft_io
   dcatch_dlai_io  = my_nml % dcatch_dlai_io
   deact_jmax_io   = my_nml % deact_jmax_io
   deact_vcmax_io  = my_nml % deact_vcmax_io
@@ -1099,6 +1144,11 @@ IF (mype /= 0) THEN
   nsc_psi_turg_zero_io = my_nml % nsc_psi_turg_zero_io
   wood_density_io = my_nml % wood_density_io
   xyl_lumen_frac_io = my_nml % xyl_lumen_frac_io
+  leaf_width_io = my_nml % leaf_width_io
+  vcmax_ont_kd_io = my_nml % vcmax_ont_kd_io
+  vcmax_ont_t90_io = my_nml % vcmax_ont_t90_io
+  vcmax_ont_phi0_io = my_nml % vcmax_ont_phi0_io
+  vcmax_ont_chl_io = my_nml % vcmax_ont_chl_io
   rd_r0_io = my_nml % rd_r0_io
   nsc_t_grow_zero_io = my_nml % nsc_t_grow_zero_io
   nsc_t_grow_full_io = my_nml % nsc_t_grow_full_io
@@ -1140,6 +1190,13 @@ IF (mype /= 0) THEN
   phen_bb_gdd_io = my_nml % phen_bb_gdd_io
   phen_bb_tbase_io = my_nml % phen_bb_tbase_io
   phen_bb_min_days_io = my_nml % phen_bb_min_days_io
+  phen_sen_pstart_io = my_nml % phen_sen_pstart_io
+  phen_sen_tb_io = my_nml % phen_sen_tb_io
+  phen_sen_x_io = my_nml % phen_sen_x_io
+  phen_sen_y_io = my_nml % phen_sen_y_io
+  phen_sen_fp_io = my_nml % phen_sen_fp_io
+  phen_sen_ycrit_io = my_nml % phen_sen_ycrit_io
+  phen_sen_fall_days_io = my_nml % phen_sen_fall_days_io
 END IF
 
 CALL mpl_type_free(mpl_nml_type,icode)
@@ -1227,7 +1284,8 @@ USE pftparm, ONLY:                                                             &
   nsc_g_starv,                                                                 &
   hydmort_mu,      hydmort_width,    hydmort_plc_bg,                         &
   nsc_psi_turg_full, nsc_psi_turg_zero, nsc_t_grow_zero, nsc_t_grow_full,      &
-  wood_density, xyl_lumen_frac, rd_r0,                                         &
+  wood_density, xyl_lumen_frac, rd_r0, leaf_width,                             &
+  vcmax_ont_kd, vcmax_ont_t90, vcmax_ont_phi0, vcmax_ont_chl, vcmax_ont_pft,   &
   nsc_overflow_resp,                                                           &
   nsc_grow_start_doy, nsc_grow_end_doy, nsc_flush_start_doy, nsc_flush_days,  &
   nsc_cmax, phen_psi_tlp, phen_dfbleaf, phen_ndays, phen_fbleaf_min,          &
@@ -1240,7 +1298,9 @@ USE pftparm, ONLY:                                                             &
   nsc_ring_func_doy, rootd_max_ft,                                             &
   nsc_earlywood_carbon_frac, nsc_earlywood_cond_frac,                          &
   nsc_earlywood_winter_frac, nsc_earlywood_mature_days,                        &
-  phen_bb_doy, phen_bb_gdd, phen_bb_tbase, phen_bb_min_days
+  phen_bb_doy, phen_bb_gdd, phen_bb_tbase, phen_bb_min_days,                  &
+  phen_sen_pstart, phen_sen_tb, phen_sen_x, phen_sen_y, phen_sen_fp,          &
+  phen_sen_ycrit, phen_sen_fall_days
 
 
 
@@ -1270,6 +1330,8 @@ USE jules_vegetation_mod, ONLY: l_nsc_ring_earlywood   ! MDK, 17/11/26
 USE jules_vegetation_mod, ONLY: l_nsc_sapwood_rings, nsc_n_ring
                                 ! MDK, 31/10/26
 USE jules_vegetation_mod, ONLY: l_nsc_pipe_target   ! MDK, 04/11/26
+! MDK, 07/12/26
+USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_on, l_phenol
 USE jules_vegetation_mod, ONLY: l_ximpair_cav_water   ! MDK, 12/11/26
 USE jules_vegetation_mod, ONLY: leaf_resp_model, leaf_resp_globresp
 USE jules_soil_mod, ONLY: l_bound_soil_wp
@@ -1626,6 +1688,17 @@ DO i = 1, npft
     wood_density(i) = wood_density_io(i)
   IF (ABS(xyl_lumen_frac_io(i) - rmdi) > EPSILON(1.0))                         &
     xyl_lumen_frac(i) = xyl_lumen_frac_io(i)
+  IF (ABS(leaf_width_io(i) - rmdi) > EPSILON(1.0))                             &
+    leaf_width(i) = leaf_width_io(i)
+  IF (ABS(vcmax_ont_kd_io(i) - rmdi) > EPSILON(1.0))                           &
+    vcmax_ont_kd(i) = vcmax_ont_kd_io(i)
+  IF (ABS(vcmax_ont_t90_io(i) - rmdi) > EPSILON(1.0))                          &
+    vcmax_ont_t90(i) = vcmax_ont_t90_io(i)
+  IF (ABS(vcmax_ont_phi0_io(i) - rmdi) > EPSILON(1.0))                         &
+    vcmax_ont_phi0(i) = vcmax_ont_phi0_io(i)
+  IF (ABS(vcmax_ont_chl_io(i) - rmdi) > EPSILON(1.0))                          &
+    vcmax_ont_chl(i) = vcmax_ont_chl_io(i)
+  IF (vcmax_ont_pft_io(i) /= imdi) vcmax_ont_pft(i) = vcmax_ont_pft_io(i)
   IF (ABS(rd_r0_io(i) - rmdi) > EPSILON(1.0)) rd_r0(i) = rd_r0_io(i)
   IF (ABS(nsc_t_grow_zero_io(i) - rmdi) > EPSILON(1.0))                        &
     nsc_t_grow_zero(i) = nsc_t_grow_zero_io(i)
@@ -1707,6 +1780,21 @@ DO i = 1, npft
     phen_bb_tbase(i) = phen_bb_tbase_io(i)
   IF (ABS(phen_bb_min_days_io(i) - rmdi) > EPSILON(1.0))                       &
     phen_bb_min_days(i) = phen_bb_min_days_io(i)
+  ! MDK, 07/12/26
+  IF (ABS(phen_sen_pstart_io(i) - rmdi) > EPSILON(1.0))                       &
+    phen_sen_pstart(i) = phen_sen_pstart_io(i)
+  IF (ABS(phen_sen_tb_io(i) - rmdi) > EPSILON(1.0))                           &
+    phen_sen_tb(i) = phen_sen_tb_io(i)
+  IF (ABS(phen_sen_x_io(i) - rmdi) > EPSILON(1.0))                            &
+    phen_sen_x(i) = phen_sen_x_io(i)
+  IF (ABS(phen_sen_y_io(i) - rmdi) > EPSILON(1.0))                            &
+    phen_sen_y(i) = phen_sen_y_io(i)
+  IF (ABS(phen_sen_fp_io(i) - rmdi) > EPSILON(1.0))                           &
+    phen_sen_fp(i) = phen_sen_fp_io(i)
+  IF (ABS(phen_sen_ycrit_io(i) - rmdi) > EPSILON(1.0))                        &
+    phen_sen_ycrit(i) = phen_sen_ycrit_io(i)
+  IF (ABS(phen_sen_fall_days_io(i) - rmdi) > EPSILON(1.0))                    &
+    phen_sen_fall_days(i) = phen_sen_fall_days_io(i)
 END DO
 
 ! Budburst for deciduous phenology: one of a fixed day or degree-days.
@@ -1722,6 +1810,37 @@ IF ( ANY(is_set(phen_bb_doy(:)) .AND. is_set(phen_bb_gdd(:))) .OR.             &
                'Set one of phen_bb_doy_io (a day of the year, 1-366) and ' // &
                'phen_bb_gdd_io (> 0 degC d) per PFT, not both; '        // &
                'phen_bb_min_days_io 0-366.')
+END IF
+
+! One-way senescence (vcmax_ontogeny = 1) for PFTs with budburst: it acts
+! in phenol, and it needs the Delpierre et al. (2009) parameters and the
+! fall duration.
+!
+! MDK, 08/12/26
+IF ( vcmax_ontogeny == vcmax_ontogeny_on ) THEN
+  DO i = 1,npft
+    IF ( .NOT. (is_set(phen_bb_doy(i)) .OR. is_set(phen_bb_gdd(i))) ) CYCLE
+    IF ( .NOT. l_phenol ) THEN
+      errcode = 101
+      CALL ereport(RoutineName, errcode,                                       &
+                   'vcmax_ontogeny = 1 with a PFT with budburst needs '     // &
+                   'l_phenol = .TRUE.')
+    END IF
+
+    IF ( phen_sen_pstart(i) <= 0.0 .OR. phen_sen_pstart(i) >= 24.0 .OR.       &
+         phen_sen_ycrit(i) <= 0.0 .OR. phen_sen_x(i) < 0.0 .OR.               &
+         phen_sen_y(i) < 0.0 .OR. phen_sen_fall_days(i) < 1.0 .OR.            &
+         ( ABS(phen_sen_fp(i) - 1.0) > EPSILON(1.0) .AND.                     &
+           ABS(phen_sen_fp(i) - 2.0) > EPSILON(1.0) ) ) THEN
+      errcode = 101
+      CALL ereport(RoutineName, errcode,                                       &
+                   'vcmax_ontogeny = 1: set phen_sen_pstart_io (0-24 h), '  // &
+                   'phen_sen_ycrit_io (> 0), phen_sen_x_io and '            // &
+                   'phen_sen_y_io (>= 0), phen_sen_fp_io (1 or 2) and '     // &
+                   'phen_sen_fall_days_io (>= 1) for each PFT with budburst.')
+    END IF
+
+  END DO
 END IF
 
 ! TRIFFID store (l_triffid_nsc): parameter ranges and switch consistency.
@@ -2077,6 +2196,37 @@ IF ( l_ximpair_cav_water ) THEN
     END IF
   END DO
 END IF
+
+! The leaf width of a PFT, where given, is above 0 (m).
+!
+! MDK, 24/11/26
+DO i = 1,npft
+  IF ( ABS(leaf_width_io(i) - rmdi) > EPSILON(1.0) .AND.                       &
+       leaf_width_io(i) <= 0.0 ) THEN
+    errcode = 101
+    CALL ereport(RoutineName, errcode, 'leaf_width_io must be > 0.')
+  END IF
+END DO
+
+! Vcmax dynamics during ontogeny parameters (vcmax_ontogeny).
+!
+! MDK, 08/12/26
+DO i = 1,npft
+  IF ( ( ABS(vcmax_ont_kd_io(i) - rmdi) > EPSILON(1.0) .AND.                   &
+         vcmax_ont_kd_io(i) < 0.0 ) .OR.                                       &
+       ( ABS(vcmax_ont_t90_io(i) - rmdi) > EPSILON(1.0) .AND.                  &
+         vcmax_ont_t90_io(i) <= 0.0 ) .OR.                                     &
+       ( ABS(vcmax_ont_phi0_io(i) - rmdi) > EPSILON(1.0) .AND.                 &
+         ( vcmax_ont_phi0_io(i) < 0.0 .OR. vcmax_ont_phi0_io(i) > 1.0 ) ) .OR. &
+       ( ABS(vcmax_ont_chl_io(i) - rmdi) > EPSILON(1.0) .AND.                  &
+         vcmax_ont_chl_io(i) <= 0.0 ) .OR.                                     &
+       ( vcmax_ont_pft_io(i) /= imdi .AND. vcmax_ont_pft_io(i) /= 0 .AND.      &
+         vcmax_ont_pft_io(i) /= 1 ) ) THEN
+    errcode = 101
+    CALL ereport(RoutineName, errcode, 'vcmax_ont_*_io: kd >= 0, t90 > 0, ' // &
+                 '0 <= phi0 <= 1, chl > 0, pft 0 or 1.')
+  END IF
+END DO
 
 ! The GlobResp leaf dark respiration (leaf_resp_model 2) needs the offset r0
 ! of every C3 PFT.

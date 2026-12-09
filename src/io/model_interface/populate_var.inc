@@ -29,6 +29,7 @@ USE sf_stom_state_mod, ONLY: store_e_prev, shared_e_shd_prev,                &
                              shared_amax_shd_prev
 USE phen_budburst_mod, ONLY: phen_bb_alloc, phen_gdd, phen_bb_day,             &
                              phen_dormant
+USE phen_budburst_mod, ONLY: phen_sen_s, phen_sen_day, phen_sen_phen0
 USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt, &
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
@@ -60,6 +61,7 @@ USE xylem_impairment_seg_state_mod, ONLY: ximpair_seg_state_alloc,             &
     ximpair_kcap_leaf, ximpair_psi_stem
 USE triffid_hydmort_mod, ONLY: hydmort_alloc, hydmort_pref, hydmort_dead_pft,  &
     hydmort_plc_peak
+USE vcmax_ontogeny_mod, ONLY: vont_alloc, vont_phi, vont_an, vont_lai
 
 USE ancil_info, ONLY:                                                          &
   dim_cslayer, land_pts, nsurft, nsoilt
@@ -2081,6 +2083,33 @@ CASE ( 'psi_root_extreme' )
     psparms%psi_root_extreme_pft(:,:) = const_val
   END IF
 
+CASE ( 'vcmax_ont_phi' )
+  CALL vont_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, vont_phi(:,:))
+  ELSE
+    vont_phi(:,:) = const_val
+  END IF
+
+CASE ( 'vcmax_ont_an' )
+  CALL vont_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, vont_an(:,:))
+  ELSE
+    vont_an(:,:) = const_val
+  END IF
+
+CASE ( 'vcmax_ont_lai' )
+  CALL vont_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, vont_lai(:,:))
+  ELSE
+    vont_lai(:,:) = const_val
+  END IF
+
 CASE ( 'ximpair_lock' )
   CALL ximpair_memory_alloc( land_pts )
   IF ( PRESENT(cube) ) THEN
@@ -2612,6 +2641,36 @@ CASE ( 'phen_dormant' )
     CALL cube_get_data(cube_land, phen_dormant(:,:))
   ELSE
     phen_dormant(:,:) = const_val
+  END IF
+
+! One-way senescence.
+!
+! MDK, 07/12/26
+CASE ( 'phen_sen_s' )
+  CALL phen_bb_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, phen_sen_s(:,:))
+  ELSE
+    phen_sen_s(:,:) = const_val
+  END IF
+
+CASE ( 'phen_sen_day' )
+  CALL phen_bb_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, phen_sen_day(:,:))
+  ELSE
+    phen_sen_day(:,:) = const_val
+  END IF
+
+CASE ( 'phen_sen_phen0' )
+  CALL phen_bb_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, phen_sen_phen0(:,:))
+  ELSE
+    phen_sen_phen0(:,:) = const_val
   END IF
 
 ! The store's earlywood loan.

@@ -22,6 +22,7 @@ SUBROUTINE leaf_lit (land_pts,veg_pts,veg_index,n,fsmc,tstar                   &
 ,                    g_leaf)
 
 USE pftparm, ONLY: tleaf_of,fsmc_of,g_leaf_0,dgl_dm, dgl_dt
+USE phen_budburst_mod, ONLY: phen_sen_on   ! MDK, 07/12/26
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -52,6 +53,11 @@ REAL(KIND=real_jlslsm) ::                                                      &
 !                                        temperature amplifiers of
 !                                        leaf turnover.
 
+LOGICAL ::                                                                     &
+ l_sen                      ! WORK One-way senescence for this PFT
+!                                  (vcmax_ontogeny = 1): no cold
+!                                  amplifier (MDK, 08/12/26).
+
 INTEGER ::                                                                     &
  j,l                        ! Loop counters
 
@@ -66,12 +72,20 @@ CHARACTER(LEN=*), PARAMETER :: RoutineName='LEAF_LIT'
 !-----------------------------------------------------------------------
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
 
+! One-way senescence (vcmax_ontogeny = 1, PFTs with budburst): autumn leaf
+! loss is the committed fall of phenol, so the cold amplifier is left out
+! and cold days give the background turnover only; the soil moisture
+! amplifier is unchanged.
+!
+! MDK, 08/12/26
+l_sen = phen_sen_on(n)
+
 !$OMP PARALLEL DO                                                              &
 !$OMP SCHEDULE(STATIC)                                                         &
 !$OMP DEFAULT(NONE)                                                            &
 !$OMP PRIVATE(j,l,ft,fm)                                                       &
 !$OMP SHARED(veg_pts,veg_index,tstar,tleaf_of,n,dgl_dt,fsmc,fsmc_of,dgl_dm,    &
-!$OMP        g_leaf,g_leaf_0)
+!$OMP        g_leaf,g_leaf_0,l_sen)
 DO j = 1,veg_pts
   l = veg_index(j)
 
@@ -79,7 +93,7 @@ DO j = 1,veg_pts
   fm = 1.0
 
   IF (tstar(l)  <   tleaf_of(n)) THEN
-    ft = 1.0 + dgl_dt(n) * (tleaf_of(n) - tstar(l))
+    IF (.NOT. l_sen) ft = 1.0 + dgl_dt(n) * (tleaf_of(n) - tstar(l))
   ELSE IF (fsmc(l)  <   fsmc_of(n)) THEN
     fm = 1.0 + dgl_dm(n) * (fsmc_of(n) - fsmc(l))
   END IF

@@ -34,7 +34,7 @@ PUBLIC stom_opt_mod, g_of_geff, e_of_g,                                        &
 ! MDK, 24/10/26
 REAL(KIND=real_jlslsm), ALLOCATABLE, PUBLIC :: som_lambda_eff_pft(:,:)
 
-! Leaf temperature of each candidate Ci (l_leaf_temp_ci), for the next call
+! Leaf temperature of each candidate Ci, for the next call
 ! of the bounded search; set by sf_stom with set_leaf_temp_ci before each
 ! leaf class's call and switched off after it (clear_leaf_temp_ci), as
 ! set_ksr_path. At point l, with E the class's transpiration (mol m-2 s-1,
@@ -127,7 +127,7 @@ END IF
 END FUNCTION gl_co2_bl
 
 !-----------------------------------------------------------------------------
-! Turn on a leaf temperature for each candidate Ci (l_leaf_temp_ci) for the
+! Turn on a leaf temperature for each candidate Ci for the
 ! next call of the bounded search, and store the coefficients sf_stom has
 ! worked out for each vegetated point:
 !
@@ -516,8 +516,9 @@ REAL(KIND=real_jlslsm), INTENT(IN) ::                                          &
 REAL(KIND=real_jlslsm), INTENT(IN OUT) ::                                      &
  rd(land_pts)
                             ! Dark respiration (mol CO2/m2/s). At open
-                            ! points of the bounded search with
-                            ! l_leaf_temp_ci it is returned at the chosen
+                            ! points of the bounded search with a
+                            ! per-candidate leaf temperature it is returned at
+                            ! the chosen
                             ! candidate's leaf temperature, the Rd inside its
                             ! net photosynthesis al, so al + rd is its gross
                             ! photosynthesis; otherwise not modified (the
@@ -2336,7 +2337,8 @@ END SUBROUTINE stom_opt_profit_max_select
 ! The best Ci seen at any step, both ends included, is returned, with the
 ! marginal water price dA/dE there (lambda_diag) when it is output
 ! (l_lambda_diag). Each evaluation is for one point (eval_ci), so each
-! point stops as soon as it has converged. With l_leaf_temp_ci the dark
+! point stops as soon as it has converged. With a per-candidate leaf
+! temperature the dark
 ! respiration in the chosen A, at the candidate's own leaf temperature, is
 ! returned too (rd_g), so the gross photosynthesis A + Rd is that of the
 ! same leaf temperature.
@@ -2454,7 +2456,8 @@ REAL(KIND=real_jlslsm), INTENT(OUT), OPTIONAL :: lambda_chosen(open_pts)
 REAL(KIND=real_jlslsm), INTENT(OUT), OPTIONAL :: rd_chosen(open_pts)
                             ! Dark respiration inside al_chosen (mol CO2 m-2
                             ! s-1):
-                            ! with l_leaf_temp_ci, rd at the chosen
+                            ! with a per-candidate leaf temperature, rd at the
+                            ! chosen
                             ! candidate's leaf temperature; rd where the
                             ! point is closed or al_chosen is floored at -rd.
 REAL(KIND=real_jlslsm) :: el_choice(1,1)
@@ -2664,7 +2667,8 @@ REAL(KIND=real_jlslsm) :: e_other
                             ! The shared root and stem: the other class's E,
                             ! for ProfitMax2 (0 otherwise).
 REAL(KIND=real_jlslsm) :: rd_ev
-                            ! Rd inside al_ev with l_leaf_temp_ci
+                            ! Rd inside al_ev with a per-candidate leaf
+                            ! temperature
                             ! (state_at_leaf_temp).
 REAL(KIND=real_jlslsm) :: edge_ci
                             ! Ci at the edge (the last feasible state; Pa).
@@ -2737,7 +2741,8 @@ INTEGER, PARAMETER :: n_scan = 5
                             ! where profit may have several peaks (see
                             ! golden_max).
 LOGICAL :: l_ltc_pt
-                            ! l_leaf_temp_ci at this point (see eval_ci).
+                            ! a per-candidate leaf temperature at this point
+                            ! (see eval_ci).
 
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -3287,7 +3292,8 @@ CONTAINS
   IF (gl_chosen(j) <= 0.0) al_chosen(j) = -rd(l)
   IF ( gl_chosen(j) <= 0.0 ) CALL closed_refix()
 
-  ! The Rd inside al_chosen: the candidate's own with l_leaf_temp_ci.
+  ! The Rd inside al_chosen: the candidate's own with a per-candidate leaf
+  ! temperature.
   IF ( PRESENT(rd_chosen) ) THEN
     rd_chosen(j) = rd(l)
     IF ( gl_chosen(j) > 0.0 .AND. best_al >= -rd(l) ) rd_chosen(j) =           &
@@ -3452,7 +3458,7 @@ CONTAINS
   ! Work out the leaf state at one candidate Ci for point l, for the search to
   ! score: A, gl, E, the leaf water potential and the path conductances, worked
   ! out as stom_opt_mod_ci does for one sample, and whether the Ci is feasible
-  ! (l_ok_ev). With l_leaf_temp_ci the candidate has its own leaf temperature
+  ! (l_ok_ev). With a per-candidate leaf temperature the candidate has its own
   ! (state_at_leaf_temp). With the nonstomatal limitation (l_som_nsl), A is
   ! scaled by a factor of the leaf water potential, and that factor has to
   ! agree with the water potential the scaled A gives; it is found by a
@@ -3483,7 +3489,8 @@ CONTAINS
 
   last_ci = ci
 
-  ! l_leaf_temp_ci: A, gl and E at the candidate's own leaf temperature.
+  ! A per-candidate leaf temperature: A, gl and E at the candidate's own leaf
+  ! temperature.
   l_ltc_pt = .FALSE.
   IF ( l_ltc ) l_ltc_pt = ltc_b(l) > 0.0
   IF ( l_ltc_pt ) THEN
@@ -3610,7 +3617,8 @@ CONTAINS
 
   ! Work out the state at candidate ci with gross photosynthesis scaled by
   ! the nonstomatal limitation factor f_nsl (a_gross: the unlimited gross
-  ! photosynthesis at the call's leaf temperature). With l_leaf_temp_ci the
+  ! photosynthesis at the call's leaf temperature). With a per-candidate leaf
+  ! temperature the
   ! state is at the candidate's own leaf temperature (state_at_leaf_temp),
   ! where A and Rd depend on T; otherwise at the call's leaf temperature,
   ! A = f_nsl * a_gross - Rd.
@@ -3652,7 +3660,8 @@ CONTAINS
 
   !-------------------------------------------------------------------------
   ! Work out A, gl and E at internal CO2 ci with the leaf at its own
-  ! temperature for this candidate (l_leaf_temp_ci), as a candidate that
+  ! temperature for this candidate (per-candidate leaf temperature), as a
+  ! candidate that
   ! transpires more has a cooler leaf. The leaf temperature T has to satisfy
   ! both the leaf energy balance and the transpiration at T:
   !
@@ -4202,7 +4211,8 @@ CONTAINS
   best_psi_hc = psi_hc_ev
   END SUBROUTINE store_best
 
-  ! The dark respiration inside A at candidate ci: with l_leaf_temp_ci, Rd at
+  ! The dark respiration inside A at candidate ci: with a per-candidate leaf
+  ! temperature, Rd at
   ! the candidate's own leaf temperature (state_at_leaf_temp, the same
   ! evaluation the search made at ci); rd otherwise. The evaluation state
   ! (al_ev, gl_ev, el_ev, al_no_nsl_ev) is kept.
@@ -4344,7 +4354,7 @@ CONTAINS
   !
   ! found by bisection between 0 and resp_ci_fac times ca (A rises with ci
   ! and the supply falls). Where respiration exceeds photosynthesis, ci is
-  ! above ca and A is below 0. With l_leaf_temp_ci the leaf temperature T is
+  ! above ca and A is below 0. With a per-candidate leaf temperature T is
   ! that of the conductance,
   !
   !   T = (ltc_a - ltc_b * c_e * (dq0 - ltc_s * T0)) / (1 + ltc_b * c_e * ltc_s)

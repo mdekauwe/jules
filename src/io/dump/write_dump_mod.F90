@@ -34,6 +34,7 @@ USE xylem_impairment_memory_mod, ONLY: ximpair_memory_alloc, ximpair_lock,     &
     ximpair_repair_pend, ximpair_area_w
 USE phen_budburst_mod, ONLY: phen_bb_alloc, phen_gdd, phen_bb_day,             &
                              phen_dormant
+USE phen_budburst_mod, ONLY: phen_sen_s, phen_sen_day, phen_sen_phen0
 USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt, &
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
@@ -67,6 +68,7 @@ USE xylem_impairment_seg_state_mod, ONLY: ximpair_seg_state_alloc,             &
     ximpair_kcap_leaf, ximpair_psi_stem
 USE triffid_hydmort_mod, ONLY: hydmort_alloc, hydmort_pref, hydmort_dead_pft,  &
     hydmort_plc_peak
+USE vcmax_ontogeny_mod, ONLY: vont_alloc, vont_phi, vont_an, vont_lai
 
 USE model_grid_mod, ONLY:                                                      &
   global_land_pts, grid_area_ij, latitude, longitude, l_coord_latlon,          &
@@ -371,6 +373,24 @@ DO i = 1,nvars
   CASE ( 'lai' )
     DO n = 1,npft
       CALL gather_land_field(progs%lai_pft(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'vcmax_ont_phi' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(vont_phi(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'vcmax_ont_an' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(vont_an(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'vcmax_ont_lai' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(vont_lai(:,n), global_data_2d(:,n))
     END DO
 
   CASE ( 'years_since_harvest' )
@@ -734,6 +754,27 @@ DO i = 1,nvars
     CALL phen_bb_alloc( land_pts )
     DO n = 1,npft
       CALL gather_land_field(phen_dormant(:,n), global_data_2d(:,n))
+    END DO
+
+  ! One-way senescence.
+  !
+  ! MDK, 07/12/26
+  CASE ( 'phen_sen_s' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(phen_sen_s(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'phen_sen_day' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(phen_sen_day(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'phen_sen_phen0' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(phen_sen_phen0(:,n), global_data_2d(:,n))
     END DO
 
   ! The store's earlywood loan.
@@ -1573,10 +1614,12 @@ DO i = 1,nvars
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'phen_shed_debt',                                       &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
+           'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl',                                &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
-           't_leaf_sun_pft', 't_leaf_shd_pft' )
+           't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
+           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai' )
       CALL file_write_var(FILE, var_ids(i), global_data_2d(:,1:npft))
 
     CASE ( 'cropdvi', 'croprootc', 'cropharvc', 'cropreservec',                &

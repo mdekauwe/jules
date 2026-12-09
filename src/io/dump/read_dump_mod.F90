@@ -30,6 +30,7 @@ USE xylem_impairment_memory_mod, ONLY: ximpair_memory_alloc, ximpair_lock,     &
     ximpair_repair_pend, ximpair_area_w
 USE phen_budburst_mod, ONLY: phen_bb_alloc, phen_gdd, phen_bb_day,             &
                              phen_dormant
+USE phen_budburst_mod, ONLY: phen_sen_s, phen_sen_day, phen_sen_phen0
 USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt, &
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
@@ -64,6 +65,7 @@ USE xylem_impairment_seg_state_mod, ONLY: ximpair_seg_state_alloc,             &
     ximpair_kcap_leaf, ximpair_psi_stem
 USE triffid_hydmort_mod, ONLY: hydmort_alloc, hydmort_pref, hydmort_dead_pft,  &
     hydmort_plc_peak
+USE vcmax_ontogeny_mod, ONLY: vont_alloc, vont_phi, vont_an, vont_lai
 
 
 USE model_grid_mod, ONLY:                                                      &
@@ -292,10 +294,12 @@ DO i = 1,nvars
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'phen_shed_debt',                                       &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
+           'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl',                                &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
-           't_leaf_sun_pft', 't_leaf_shd_pft' )
+           't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
+           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai' )
       IF ( var_ids(i) > 0 ) THEN
         CALL file_read_var(FILE, var_ids(i), global_data_2d(:,1:npft))
       ELSE
@@ -309,8 +313,11 @@ DO i = 1,nvars
                'ximpair_heartwood_rate_mean',                                  &
                'fvcmax_psi_state', 'cpl_gl_sun', 'cpl_gl_shd',                 &
                'cpl_gbw_sun', 'cpl_gbw_shd', 'cpl_ra_ca',                      &
-               'phen_bb_day' )
-          ! sf_stom state: -1 = not yet set.
+               'phen_bb_day', 'vcmax_ont_an', 'phen_sen_day',                  &
+               'phen_sen_phen0' )
+          ! sf_stom state: -1 = not yet set. vcmax_ont_an: no antecedent
+          ! marginal photosynthesis yet. phen_sen_day, phen_sen_phen0: not
+          ! committed (MDK, 08/12/26).
           global_data_2d(:,1:npft) = -1.0
         ! Day the youngest ring's earlywood started: none yet.
         !
@@ -329,7 +336,9 @@ DO i = 1,nvars
         ! MDK, 01/11/26
         CASE ( 'nsc_store_capacity' )
           global_data_2d(:,1:npft) = -1.0
-        CASE ( 'phen_fbleaf', 'ximpair_area_w', 'shed_f_psi' )
+        CASE ( 'phen_fbleaf', 'ximpair_area_w', 'shed_f_psi',                  &
+               'vcmax_ont_phi' )
+          ! vcmax_ont_phi: mature photosynthetic N (MDK, 08/12/26).
           global_data_2d(:,1:npft) = 1.0
         ! Fuse: no value yet today.
         !
@@ -1087,6 +1096,28 @@ DO i = 1,nvars
       CALL scatter_land_field(global_data_2d(:,n), phen_dormant(:,n))
     END DO
 
+  ! One-way senescence: the senescence sum, the commitment day and the
+  ! canopy fraction at commitment.
+  !
+  ! MDK, 07/12/26
+  CASE ( 'phen_sen_s' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), phen_sen_s(:,n))
+    END DO
+
+  CASE ( 'phen_sen_day' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), phen_sen_day(:,n))
+    END DO
+
+  CASE ( 'phen_sen_phen0' )
+    CALL phen_bb_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), phen_sen_phen0(:,n))
+    END DO
+
   ! The store's earlywood loan.
   !
   ! MDK, 17/11/26
@@ -1209,6 +1240,24 @@ DO i = 1,nvars
         CALL scatter_land_field(global_data_3d(:,n,m),                         &
                                 ximpair_ring_earlywood_c_frac(:,n,m))
       END DO
+    END DO
+
+  CASE ( 'vcmax_ont_phi' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), vont_phi(:,n))
+    END DO
+
+  CASE ( 'vcmax_ont_an' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), vont_an(:,n))
+    END DO
+
+  CASE ( 'vcmax_ont_lai' )
+    CALL vont_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), vont_lai(:,n))
     END DO
 
   CASE ( 'years_since_harvest' )
