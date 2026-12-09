@@ -304,6 +304,7 @@ REAL(KIND=real_jlslsm) ::                                                      &
   nsc_psi_turg_zero_io(npft_max) = rmdi,                                       &
   wood_density_io(npft_max) = rmdi,                                            &
   xyl_lumen_frac_io(npft_max) = rmdi,                                          &
+  leaf_width_io(npft_max) = rmdi,                                              &
   rd_r0_io(npft_max) = rmdi,                                                   &
   nsc_t_grow_zero_io(npft_max) = rmdi,                                         &
   nsc_t_grow_full_io(npft_max) = rmdi,                                         &
@@ -429,7 +430,7 @@ NAMELIST  / jules_pftparm/                                                     &
   nsc_g_starv_io,                                                              &
   hydmort_mu_io, hydmort_width_io, hydmort_plc_bg_io,                          &
   nsc_psi_turg_full_io, nsc_psi_turg_zero_io, nsc_t_grow_zero_io,              &
-  wood_density_io, xyl_lumen_frac_io, rd_r0_io,                                &
+  wood_density_io, xyl_lumen_frac_io, rd_r0_io, leaf_width_io,                 &
   nsc_t_grow_full_io, nsc_overflow_resp_io,                                    &
   nsc_grow_start_doy_io, nsc_grow_end_doy_io, nsc_flush_start_doy_io,         &
   nsc_flush_days_io,                                                          &
@@ -490,7 +491,7 @@ INTEGER, PARAMETER :: n_int = 8 * npft_max ! = the INTEGER arrays in
                                           ! seg_root_vc
                                           !
                                           ! MDK, 26/10/26
-INTEGER, PARAMETER :: n_real = 197 * npft_max ! = the REAL arrays in
+INTEGER, PARAMETER :: n_real = 198 * npft_max ! = the REAL arrays in
                                              ! my_namelist (all REAL
                                              ! pftparm arrays incl. xylem
                                              ! impairment, the store and
@@ -665,6 +666,7 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: nsc_psi_turg_zero_io(npft_max)
   REAL(KIND=real_jlslsm) :: wood_density_io(npft_max)
   REAL(KIND=real_jlslsm) :: xyl_lumen_frac_io(npft_max)
+  REAL(KIND=real_jlslsm) :: leaf_width_io(npft_max)
   REAL(KIND=real_jlslsm) :: rd_r0_io(npft_max)
   REAL(KIND=real_jlslsm) :: nsc_t_grow_zero_io(npft_max)
   REAL(KIND=real_jlslsm) :: nsc_t_grow_full_io(npft_max)
@@ -888,6 +890,7 @@ IF (mype == 0) THEN
   my_nml % nsc_psi_turg_zero_io = nsc_psi_turg_zero_io
   my_nml % wood_density_io = wood_density_io
   my_nml % xyl_lumen_frac_io = xyl_lumen_frac_io
+  my_nml % leaf_width_io = leaf_width_io
   my_nml % rd_r0_io = rd_r0_io
   my_nml % nsc_t_grow_zero_io = nsc_t_grow_zero_io
   my_nml % nsc_t_grow_full_io = nsc_t_grow_full_io
@@ -1099,6 +1102,7 @@ IF (mype /= 0) THEN
   nsc_psi_turg_zero_io = my_nml % nsc_psi_turg_zero_io
   wood_density_io = my_nml % wood_density_io
   xyl_lumen_frac_io = my_nml % xyl_lumen_frac_io
+  leaf_width_io = my_nml % leaf_width_io
   rd_r0_io = my_nml % rd_r0_io
   nsc_t_grow_zero_io = my_nml % nsc_t_grow_zero_io
   nsc_t_grow_full_io = my_nml % nsc_t_grow_full_io
@@ -1227,7 +1231,7 @@ USE pftparm, ONLY:                                                             &
   nsc_g_starv,                                                                 &
   hydmort_mu,      hydmort_width,    hydmort_plc_bg,                         &
   nsc_psi_turg_full, nsc_psi_turg_zero, nsc_t_grow_zero, nsc_t_grow_full,      &
-  wood_density, xyl_lumen_frac, rd_r0,                                         &
+  wood_density, xyl_lumen_frac, rd_r0, leaf_width,                             &
   nsc_overflow_resp,                                                           &
   nsc_grow_start_doy, nsc_grow_end_doy, nsc_flush_start_doy, nsc_flush_days,  &
   nsc_cmax, phen_psi_tlp, phen_dfbleaf, phen_ndays, phen_fbleaf_min,          &
@@ -1626,6 +1630,8 @@ DO i = 1, npft
     wood_density(i) = wood_density_io(i)
   IF (ABS(xyl_lumen_frac_io(i) - rmdi) > EPSILON(1.0))                         &
     xyl_lumen_frac(i) = xyl_lumen_frac_io(i)
+  IF (ABS(leaf_width_io(i) - rmdi) > EPSILON(1.0))                             &
+    leaf_width(i) = leaf_width_io(i)
   IF (ABS(rd_r0_io(i) - rmdi) > EPSILON(1.0)) rd_r0(i) = rd_r0_io(i)
   IF (ABS(nsc_t_grow_zero_io(i) - rmdi) > EPSILON(1.0))                        &
     nsc_t_grow_zero(i) = nsc_t_grow_zero_io(i)
@@ -2077,6 +2083,17 @@ IF ( l_ximpair_cav_water ) THEN
     END IF
   END DO
 END IF
+
+! The leaf width of a PFT, where given, is above 0 (m).
+!
+! MDK, 24/11/26
+DO i = 1,npft
+  IF ( ABS(leaf_width_io(i) - rmdi) > EPSILON(1.0) .AND.                       &
+       leaf_width_io(i) <= 0.0 ) THEN
+    errcode = 101
+    CALL ereport(RoutineName, errcode, 'leaf_width_io must be > 0.')
+  END IF
+END DO
 
 ! The GlobResp leaf dark respiration (leaf_resp_model 2) needs the offset r0
 ! of every C3 PFT.

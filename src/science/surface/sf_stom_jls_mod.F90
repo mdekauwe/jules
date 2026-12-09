@@ -137,7 +137,7 @@ USE jules_vegetation_mod, ONLY:                                                &
     l_som_vcmax_psi, kplant_model, kplant_model_ground,                        &
     l_nsc_sink_feedback,                                                       &
     l_leaf_temp, leaf_temp_iter, l_leaf_temp_gc_eq,                            &
-    leaf_wind_ext, l_leaf_temp_ci
+    leaf_wind_ext
 
 USE CN_utils_mod, ONLY:                                                        &
 ! imported procedures
@@ -1334,8 +1334,8 @@ REAL(KIND=real_jlslsm) :: g_soil_c(land_pts)
 ! (can_rad_mod = 7), _lt the leaf energy balance (l_leaf_temp), _ml and _lyr
 ! the multilayer canopy, _sun and _shd the sunlit and shaded leaves.
 
-! l_leaf_temp_ci (two-leaf): each class's leaf temperature as a linear
-! function of its transpiration from the last pass's balance,
+! With l_leaf_temp in the two-leaf canopy: each class's leaf temperature as a
+! linear function of its transpiration from the last pass's balance,
 !
 !   T = tleaf_a_2l - tleaf_b_2l * E
 !
@@ -3101,7 +3101,8 @@ CASE ( 5, 6 )
         ! the next pass (none after the last pass, so the temperatures
         ! output are those used), as two-leaf.
         IF ( l_leaf_temp .AND. k < n_pass_ml ) THEN
-          CALL leaf_temp_update_n( land_pts, veg_pts, veg_index, n_cls_lt,     &
+          CALL leaf_temp_update_n( ft, land_pts, veg_pts, veg_index,           &
+                                   n_cls_lt,                                   &
                                    tair, q1, pstar, lw_down, u_wind, lai_lt_c, &
                                    sw_lt_c, lwwt_sky_lt_c, lwwt_soil_lt_c,     &
                                    grad_fac_lt_c, lai_wind_lt_c, gl_lt_c,      &
@@ -4192,9 +4193,9 @@ CASE ( 7 )
     ! Sunlit, then shaded leaf (the shaded leaf sees this pass's sunlit gl
     ! through coupled_inputs).
     !-------------------------------------------------------------------------
-    ! l_leaf_temp_ci: from the second pass, each candidate Ci of the
+    ! l_leaf_temp: from the second pass, each candidate Ci of the
     ! search at its own leaf temperature (ltc_set).
-    IF ( l_leaf_temp_ci .AND. k > 1 ) CALL ltc_set( 1, t_sun_lt,               &
+    IF ( l_leaf_temp .AND. k > 1 ) CALL ltc_set( 1, t_sun_lt,               &
       nweight_sun_2l, i2_sun, ccp_sun_lt, kc_sun_lt, ko_sun_lt, km_sun_lt,     &
       vcmax_sun_2l, je_sun, rd_sun, qs_sun_lt )
     ! The shared root and stem: the shaded leaves' flow on it, of the last
@@ -4222,7 +4223,7 @@ CASE ( 7 )
                          psi_leaf_sun, CG_sun, HC_sun, leaf_k_sun,             &
                          psi_stem_sun, lam_sun, q_store_sun, e_oth_2l,         &
                          a_oth_2l, amax_sun_2l, an_oth_2l, lai_shd_2l )
-    IF ( l_leaf_temp_ci .AND. k > 1 ) THEN
+    IF ( l_leaf_temp .AND. k > 1 ) THEN
       CALL clear_leaf_temp_ci()
       CALL ltc_set( 2, t_shd_lt, nweight_shd_2l, i2_shd, ccp_shd_lt,           &
                     kc_shd_lt, ko_shd_lt, km_shd_lt, vcmax_shd_2l, je_shd,     &
@@ -4246,7 +4247,7 @@ CASE ( 7 )
                          psi_leaf_shd, CG_shd, HC_shd, leaf_k_shd,             &
                          psi_stem_shd, lam_shd, q_store_shd, e_oth_2l,         &
                          a_oth_2l, amax_shd_2l, an_oth_2l, lai_sun_2l )
-    IF ( l_leaf_temp_ci .AND. k > 1 ) CALL clear_leaf_temp_ci()
+    IF ( l_leaf_temp .AND. k > 1 ) CALL clear_leaf_temp_ci()
 
     DO m = 1,veg_pts
       l = veg_index(m)
@@ -4289,7 +4290,8 @@ CASE ( 7 )
     ! New leaf temperatures for the next pass (none after
     ! the last pass, so the temperatures output are those used).
     IF ( l_leaf_temp .AND. k < n_pass_2l ) THEN
-      CALL leaf_temp_update( land_pts, veg_pts, veg_index, tair, q1, pstar,    &
+      CALL leaf_temp_update( ft, land_pts, veg_pts, veg_index, tair, q1,       &
+                             pstar,                                            &
                              lw_down, u_wind, lai_sun_2l, lai_shd_2l,          &
                              sw_sun_lt, sw_shd_lt, lwwt_sky_sun_lt,            &
                              lwwt_sky_shd_lt, lwwt_soil_sun_lt,                &
@@ -6618,7 +6620,7 @@ END SUBROUTINE two_leaf_class
 
 !-----------------------------------------------------------------------------
 ! Prepare the stomatal search to correct photosynthesis for leaf
-! temperature (l_leaf_temp_ci), for the sunlit (ic = 1) or shaded
+! temperature (l_leaf_temp), for the sunlit (ic = 1) or shaded
 ! (ic = 2) leaves.
 !
 ! Opening the stomata more cools the leaf, because it transpires more, and

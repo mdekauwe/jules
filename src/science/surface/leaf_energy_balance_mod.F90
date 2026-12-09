@@ -264,8 +264,8 @@ END SUBROUTINE leaf_temp_setup
 ! conductances of the last pass. It packs the sunlit and shaded leaves
 ! into arrays of two and calls leaf_temp_update_n.
 !
-! MDK, 12/11/26
-SUBROUTINE leaf_temp_update( land_pts, veg_pts, veg_index, tair, q1, pstar,    &
+! MDK, 24/11/26
+SUBROUTINE leaf_temp_update( ft, land_pts, veg_pts, veg_index, tair, q1, pstar,&
                              lw_down, u_wind, lai_sun, lai_shd, sw_sun,        &
                              sw_shd, lwwt_sky_sun, lwwt_sky_shd,               &
                              lwwt_soil_sun, lwwt_soil_shd, grad_fac_sun,       &
@@ -278,6 +278,8 @@ USE yomhook, ONLY: lhook, dr_hook
 
 IMPLICIT NONE
 
+! The PFT.
+INTEGER, INTENT(IN) :: ft
 ! Number of land points.
 INTEGER, INTENT(IN) :: land_pts
 ! Number of points with this PFT.
@@ -334,7 +336,7 @@ REAL(KIND=real_jlslsm), INTENT(IN OUT) :: gbw_shd(land_pts)
 REAL(KIND=real_jlslsm), INTENT(IN OUT) :: n_clamp(land_pts)
 ! The sunlit (1) and shaded (2) leaves' temperature as a linear
 ! function of their transpiration, T = lt_a - lt_b * E (see
-! leaf_temp_update_n; l_leaf_temp_ci): lt_a (K).
+! leaf_temp_update_n; the search's per-candidate leaf temperature): lt_a (K).
 REAL(KIND=real_jlslsm), INTENT(IN OUT), OPTIONAL :: lt_a(land_pts,2)
 ! lt_b (K per mol m-2 s-1).
 REAL(KIND=real_jlslsm), INTENT(IN OUT), OPTIONAL :: lt_b(land_pts,2)
@@ -386,7 +388,7 @@ t_x(:,2)         = t_shd(:)
 gbw_x(:,1)       = gbw_sun(:)
 gbw_x(:,2)       = gbw_shd(:)
 
-CALL leaf_temp_update_n( land_pts, veg_pts, veg_index, 2, tair, q1, pstar,     &
+CALL leaf_temp_update_n( ft, land_pts, veg_pts, veg_index, 2, tair, q1, pstar,&
                          lw_down, u_wind, lai_x, sw_x, lwwt_sky_x,             &
                          lwwt_soil_x, grad_fac_x, lai_wind_x, gl_x, t_x,       &
                          gbw_x, n_clamp, lt_a, lt_b )
@@ -429,10 +431,12 @@ END SUBROUTINE leaf_temp_update
 ! radiative conductance grn. gbH has a part from the wind (per unit leaf
 ! area at the level-1 wind, divided by leaf_shelter, times the
 ! wind-weighted leaf area lai_wind) and a part from rising warm air (times the
-! leaf area). Each leaf temperature is kept within dt_leaf of tair.
+! leaf area). Each leaf temperature is kept within dt_leaf of tair. The
+! boundary layer conductances use the leaf width of the PFT (leaf_width_io,
+! or leaf_width where it is unset).
 !
-! MDK, 12/11/26
-SUBROUTINE leaf_temp_update_n( land_pts, veg_pts, veg_index, nc, tair, q1,     &
+! MDK, 24/11/26
+SUBROUTINE leaf_temp_update_n( ft, land_pts, veg_pts, veg_index, nc, tair, q1,&
                                pstar, lw_down, u_wind, lai_c, sw_c,            &
                                lwwt_sky_c, lwwt_soil_c, grad_fac_c,            &
                                lai_wind_c, gl_c, t_cls, gbw_c, n_clamp,        &
@@ -445,6 +449,7 @@ USE canopy_diag_mod, ONLY: h_leaf_pts, le_leaf_pts
 USE planet_constants_mod, ONLY: cp, r, repsilon
 USE water_constants_mod, ONLY: lc, Water_kg_per_mol
 USE jules_vegetation_mod, ONLY: leaf_width, leaf_shelter
+USE pftparm, ONLY: pft_leaf_width => leaf_width
 USE qsat_mod, ONLY: qsat
 
 USE parkind1, ONLY: jprb, jpim
@@ -452,6 +457,8 @@ USE yomhook, ONLY: lhook, dr_hook
 
 IMPLICIT NONE
 
+! The PFT.
+INTEGER, INTENT(IN) :: ft
 ! Number of land points.
 INTEGER, INTENT(IN) :: land_pts
 ! Number of points with this PFT.
@@ -500,7 +507,7 @@ REAL(KIND=real_jlslsm), INTENT(IN OUT) :: n_clamp(land_pts)
 ! Each class's leaf temperature as a linear function of its
 ! transpiration E (mol m-2 s-1, ground), T_leaf = lt_a - lt_b * E, with
 ! lt_a = tair + Rn / (cp * gh) (K); lt_b = 0 without leaf area
-! (l_leaf_temp_ci).
+! (the search's per-candidate leaf temperature).
 REAL(KIND=real_jlslsm), INTENT(IN OUT), OPTIONAL :: lt_a_c(land_pts,nc)
 ! lt_b = lambda / (cp * gh) (K per mol m-2 s-1).
 REAL(KIND=real_jlslsm), INTENT(IN OUT), OPTIONAL :: lt_b_c(land_pts,nc)
@@ -532,6 +539,8 @@ REAL(KIND=real_jlslsm) :: qs0_v(veg_pts)
 ! Saturated humidity at t1_v (kg kg-1).
 REAL(KIND=real_jlslsm) :: qs1_v(veg_pts)
 INTEGER :: l, m
+! Leaf width of the PFT (m): its leaf_width_io, or leaf_width where unset.
+REAL(KIND=real_jlslsm) :: lwid
 
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -539,6 +548,9 @@ REAL(KIND=jprb)               :: zhook_handle
 CHARACTER(LEN=*), PARAMETER :: RoutineName='LEAF_TEMP_UPDATE_N'
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
+
+lwid = leaf_width
+IF ( pft_leaf_width(ft) > 0.0 ) lwid = pft_leaf_width(ft)
 
 DO m = 1,veg_pts
   l = veg_index(m)
@@ -586,7 +598,7 @@ gamma_p = cp_mol * pstar(l) / lhv
 sig_t4  = sbcon * tc**4
 eps_air = lw_down(l) / sig_t4
 grn1    = 4.0 * eps_leaf * sbcon * tc**3 / cp_mol
-gbhw    = 0.003 * SQRT(MAX(u_wind(l), u_min) / leaf_width) * cmolar            &
+gbhw    = 0.003 * SQRT(MAX(u_wind(l), u_min) / lwid) * cmolar                  &
           / leaf_shelter
 
 h_tot  = 0.0
@@ -605,8 +617,8 @@ DO ic = 1,nc
   IF ( lai_c(l,ic) > EPSILON(0.0) ) THEN
     ! Free convection from the last leaf - air difference.
     IF ( ABS(t_cls(l,ic) - tc) > 1.0e-6 ) THEN
-      grashof = MAX(1.0e-6, 1.6e8 * ABS(t_cls(l,ic) - tc) * leaf_width**3)
-      gbhf    = 0.5 * dheat * grashof**0.25 / leaf_width * cmolar
+      grashof = MAX(1.0e-6, 1.6e8 * ABS(t_cls(l,ic) - tc) * lwid**3)
+      gbhf    = 0.5 * dheat * grashof**0.25 / lwid * cmolar
     ELSE
       gbhf    = 0.0
     END IF
@@ -624,7 +636,7 @@ DO ic = 1,nc
   END IF
 
   ! The leaf temperature as a function of the class's transpiration
-  ! (l_leaf_temp_ci),
+  ! (the search's per-candidate leaf temperature),
   !
   !   T = tair + (rn - lhv E) / (cp_mol gh).
   !

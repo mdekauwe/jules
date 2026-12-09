@@ -695,6 +695,11 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  !  area over the sapwood area. Unset (< 0): all the wood's
                  !  lumens, 1 - wood_density / 1500.
                  !  MDK, 12/11/26
+,leaf_width(:)                                                                 &
+                 ! Width of the leaf (m), for its boundary layer
+                 !  conductance in the leaf energy balance (l_leaf_temp).
+                 !  Unset (< 0): the jules_vegetation value leaf_width.
+                 !  MDK, 24/11/26
 ,nsc_t_grow_zero(:)                                                           &
 ,nsc_t_grow_full(:)                                                           &
                  ! Cold limit on the growth sink (degC, daily running mean
@@ -1351,6 +1356,7 @@ ALLOCATE( nsc_psi_turg_full(npft))
 ALLOCATE( nsc_psi_turg_zero(npft))
 ALLOCATE( wood_density(npft))
 ALLOCATE( xyl_lumen_frac(npft))
+ALLOCATE( leaf_width(npft))
 ALLOCATE( rd_r0(npft))
 ALLOCATE( nsc_t_grow_zero(npft))
 ALLOCATE( nsc_t_grow_full(npft))
@@ -1435,6 +1441,7 @@ nsc_psi_turg_full(:) = -1.0e30
 nsc_psi_turg_zero(:) = -1.0e30
 wood_density(:) = -1.0e30
 xyl_lumen_frac(:) = -1.0
+leaf_width(:) = -1.0
 rd_r0(:) = -1.0e30
 nsc_t_grow_zero(:) = -1.0e30
 nsc_t_grow_full(:) = -1.0e30
@@ -1824,6 +1831,8 @@ CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' wood_density = ',wood_density
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' xyl_lumen_frac = ',xyl_lumen_frac
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' leaf_width = ',leaf_width
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' rd_r0 = ',rd_r0
 CALL jules_print('pftparm',lineBuffer)

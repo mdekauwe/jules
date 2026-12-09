@@ -519,7 +519,8 @@ INTEGER ::                                                                     &
       ! Ci search of the stomatal optimisation: 1 flat grid, 2 bounded.
       ! Default 2: the bounded search is faster, not limited to the grid,
       ! and the only one coded for ximpair_damage_lowers_e, the plant store,
-      ! l_leaf_temp_ci, l_som_nsl and models 6, 7, 10 and 11. The flat grid
+      ! the two-leaf leaf temperature (l_leaf_temp, can_rad_mod = 7),
+      ! l_som_nsl and models 6, 7, 10 and 11. The flat grid
       ! is kept as a check where the profit may not have a single peak.
       !
       ! MDK, 25/10/26
@@ -1031,12 +1032,6 @@ REAL(KIND=real_jlslsm) ::                                                      &
   leaf_shelter = 1.0
       ! With l_leaf_temp, sheltering factor dividing the forced-convection
       ! leaf boundary-layer conductance (CABLE shelrb; 2 in CABLE).
-INTEGER ::                                                                     &
-  leaf_aero_model = 0
-      ! With l_leaf_temp, the leaves' aerodynamic environment. Only 0: as
-      ! MAESPA and the two-leaf model two_leaf_at_WTC (Wang & Leuning,
-      ! 1998; Leuning et al., 1995), the leaves exchange directly with the
-      ! level-1 air (tair, q1), at the level-1 wind speed.
 REAL(KIND=real_jlslsm) ::                                                      &
   leaf_wind_ext = 0.0
       ! With l_leaf_temp, the extinction
@@ -1057,26 +1052,6 @@ LOGICAL ::                                                                     &
       ! optimisation (at the leaf temperatures) at the surface temperature,
       ! rather than the sum of the leaf stomatal conductances. Keeps the
       ! water used consistent with the hydraulics and the supply limits.
-LOGICAL ::                                                                     &
-  l_leaf_temp_ci = .FALSE.
-      ! With l_leaf_temp (two-leaf canopy, can_rad_mod = 7) and the bounded
-      ! Ci search: the optimiser sees each candidate's own leaf temperature.
-      ! For each Ci the leaf temperature comes from the leaf energy balance
-      ! linearised in transpiration about the last pass,
-      !
-      !   T_leaf = t_c + (Rn - lambda * E) / (cp * gh),
-      !
-      ! (the balance of leaf_temp_update_n at the canopy air of the last
-      ! pass), and the photosynthesis parameters and the leaf-to-air
-      ! humidity deficit follow T_leaf (log-linear and linear in T about
-      ! the last pass). So opening the stomata cools the leaf in the gain
-      ! and the transpiration, as in Sperry et al. (2017), where T_leaf is
-      ! computed for each E on the supply curve. The first pass of each
-      ! step uses the fixed leaf temperatures (no balance yet). Not with
-      ! l_som_nsl. .FALSE.: the leaf temperature is fixed during the search
-      ! and updated only between passes.
-      !
-      ! MDK, 24/10/26
 LOGICAL ::                                                                     &
   l_som_nsl = .FALSE.
       ! When .TRUE., a water-potential driven nonstomatal limitation (NSL)
@@ -1613,8 +1588,7 @@ NAMELIST  / jules_vegetation/                                                  &
     l_som_supply_limit, l_som_root_supply, l_som_nsl, l_som_plant_segments,    &
     l_som_vcmax_psi, l_root_mass_fixed, root_mass_min,                         &
     l_leaf_temp, leaf_width, l_leaf_temp_gc_eq,                                &
-    l_leaf_temp_ci,                                                            &
-    leaf_shelter, leaf_aero_model, leaf_wind_ext,                              &
+    leaf_shelter, leaf_wind_ext,                                               &
     kplant_model,                                                              &
     l_som_gain_gross,                                                          &
     som_cuticular_leak, l_som_hydraulic_redistribution,                        &
@@ -2665,10 +2639,10 @@ IF ( l_leaf_temp .AND. ( can_rad_mod < 5 .OR. can_rad_mod > 7 .OR.             &
                'stomata_model=4 to 7 or 9 to 11')
 END IF
 
-IF ( l_leaf_temp .AND. ( leaf_shelter <= 0.0 .OR. leaf_aero_model /= 0 ) ) THEN
+IF ( l_leaf_temp .AND. leaf_shelter <= 0.0 ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
-               'l_leaf_temp needs leaf_shelter > 0 and leaf_aero_model = 0')
+               'l_leaf_temp needs leaf_shelter > 0')
 END IF
 
 
@@ -2685,14 +2659,14 @@ IF ( l_leaf_temp .AND. leaf_width <= 0.0 ) THEN
 END IF
 
 ! MDK, 15/11/26
-IF ( l_leaf_temp_ci .AND. ( .NOT. l_leaf_temp .OR. can_rad_mod /= 7 .OR.       &
-     leaf_flux_mod /= leaf_flux_stom_opt .OR.                                  &
-     som_ci_search /= som_ci_bounded ) ) THEN
+IF ( l_leaf_temp .AND. can_rad_mod == 7 .AND.                                  &
+     ( leaf_flux_mod /= leaf_flux_stom_opt .OR.                                &
+       som_ci_search /= som_ci_bounded ) ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
-               'l_leaf_temp_ci needs l_leaf_temp, the two-leaf canopy ' //     &
-               '(can_rad_mod = 7) and stomatal optimisation with the ' //      &
-               'bounded Ci search (som_ci_search = 2)')
+               'l_leaf_temp in the two-leaf canopy (can_rad_mod = 7) ' //      &
+               'needs stomatal optimisation with the bounded Ci search ' //    &
+               '(som_ci_search = 2)')
 END IF
 
 IF ( ximpair_stomatal_response /= ximpair_damage_lowers_psi_leaf .AND.         &
@@ -3196,10 +3170,6 @@ IF ( l_leaf_temp ) THEN
   CALL jules_print('jules_vegetation_mod',lineBuffer)
   WRITE(lineBuffer,*) ' l_leaf_temp_gc_eq = ', l_leaf_temp_gc_eq
   CALL jules_print('jules_vegetation_mod',lineBuffer)
-  WRITE(lineBuffer,*) ' l_leaf_temp_ci = ', l_leaf_temp_ci
-  CALL jules_print('jules_vegetation_mod',lineBuffer)
-  WRITE(lineBuffer,*) ' leaf_aero_model = ', leaf_aero_model
-  CALL jules_print('jules_vegetation_mod',lineBuffer)
   WRITE(lineBuffer,*) ' leaf_shelter = ', leaf_shelter
   CALL jules_print('jules_vegetation_mod',lineBuffer)
   WRITE(lineBuffer,*) ' leaf_wind_ext = ', leaf_wind_ext
@@ -3442,12 +3412,12 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 3
-INTEGER, PARAMETER :: n_int = 31
+INTEGER, PARAMETER :: n_int = 30
                                   ! The INTEGER items of my_namelist.
 INTEGER, PARAMETER :: n_real = 25 + (n_photo_coef * 5)
                                   ! The REAL items: 25 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 70 + npft_max
+INTEGER, PARAMETER :: n_log = 69 + npft_max
                                   ! The LOGICAL items: 70 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
@@ -3459,7 +3429,6 @@ TYPE :: my_namelist
   INTEGER :: triffid_period
   INTEGER :: can_model
   INTEGER :: can_rad_mod
-  INTEGER :: leaf_aero_model
   INTEGER :: kplant_model
   INTEGER :: som_gain_model   ! MDK, 15/11/26
   INTEGER :: leaf_resp_model   ! MDK, 15/11/26
@@ -3525,7 +3494,6 @@ TYPE :: my_namelist
   LOGICAL :: l_som_vcmax_psi
   LOGICAL :: l_leaf_temp
   LOGICAL :: l_leaf_temp_gc_eq
-  LOGICAL :: l_leaf_temp_ci
   LOGICAL :: l_som_plant_segments
   LOGICAL :: l_som_gain_gross
   LOGICAL :: l_som_shared_stem   ! MDK, 30/10/26
@@ -3662,8 +3630,6 @@ IF (mype == 0) THEN
   my_nml % l_som_vcmax_psi = l_som_vcmax_psi
   my_nml % l_leaf_temp = l_leaf_temp
   my_nml % l_leaf_temp_gc_eq = l_leaf_temp_gc_eq
-  my_nml % l_leaf_temp_ci = l_leaf_temp_ci
-  my_nml % leaf_aero_model = leaf_aero_model
   my_nml % kplant_model = kplant_model
   my_nml % leaf_shed_combine = leaf_shed_combine
   my_nml % heat_phen_temp = heat_phen_temp
@@ -3800,8 +3766,6 @@ IF (mype /= 0) THEN
   l_som_vcmax_psi = my_nml % l_som_vcmax_psi
   l_leaf_temp = my_nml % l_leaf_temp
   l_leaf_temp_gc_eq = my_nml % l_leaf_temp_gc_eq
-  l_leaf_temp_ci = my_nml % l_leaf_temp_ci
-  leaf_aero_model = my_nml % leaf_aero_model
   kplant_model = my_nml % kplant_model
   leaf_shed_combine = my_nml % leaf_shed_combine
   heat_phen_temp = my_nml % heat_phen_temp
