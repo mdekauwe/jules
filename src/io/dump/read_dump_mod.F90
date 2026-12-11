@@ -18,7 +18,7 @@ USE trifctl, ONLY: asteps_since_triffid
 USE trifctl, ONLY: asteps_phen
 USE sf_stom_state_mod, ONLY: sf_stom_state_alloc, f_vcmax_psi_state, cpl_state
 USE plant_water_store_mod, ONLY: store_state_alloc, store_w, store_c,          &
-                                 store_q, store_w_xyl
+                                 store_q, store_w_xyl, store_q_frac
 USE sf_stom_state_mod, ONLY: store_e_prev, shared_e_shd_prev,                &
                              shared_amax_shd_prev
 USE jules_fields_mod, ONLY: crop_vars, psparms, toppdm, ainfo, trif_vars,      &
@@ -295,7 +295,7 @@ DO i = 1,nvars
            'heat_dam', 'phen_shed_debt',                                       &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
-           'store_w', 'store_c', 'store_w_xyl',                                &
+           'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
@@ -872,6 +872,14 @@ DO i = 1,nvars
     CALL store_state_alloc( land_pts )
     DO n = 1,npft
       CALL scatter_land_field(global_data_2d(:,n), store_w_xyl(:,n))
+    END DO
+  ! The water to exchange with the soil after a change of fractions.
+  !
+  ! MDK, 11/12/26
+  CASE ( 'store_q_frac' )
+    CALL store_state_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), store_q_frac(:,n))
     END DO
   ! The store's flow and the canopy transpiration of the last timestep,
   ! the next step's first guess.

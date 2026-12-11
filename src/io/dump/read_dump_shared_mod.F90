@@ -393,7 +393,7 @@ IF ( is_master_task() ) THEN
              TRIM(identifiers(i)) // " is not in the dump so starts " //       &
              "'not yet set' (restart not exact).")
         CASE ( 'store_q', 'store_e_prev', 'shared_e_shd_prev',                 &
-               'shared_amax_shd_prev' )
+               'shared_amax_shd_prev', 'store_q_frac' )
           ! The capacitance store's flow and the canopy transpiration of
           ! the last timestep, and the shared stem's shaded-leaf flow and
           ! A: dumps written without them start at 0 (restart not exact

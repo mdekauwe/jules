@@ -11379,3 +11379,19 @@ DATA metadata(876) / var_metadata(                                             &
 ! Units
     "K"                                                                        &
   ) /
+!-----------------------------------------------------------------------------
+! Metadata for store_q_frac (dump)
+!
+! MDK, 11/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(877) / var_metadata(                                             &
+! String identifier
+    'store_q_frac',                                                            &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Plant water exchanged with the soil after a change of PFT " //          &
+    "fractions, taken at the next timestep (> 0 from the soil; dump)",         &
+! Units
+    "kg m-2 s-1"                                                               &
+  ) /

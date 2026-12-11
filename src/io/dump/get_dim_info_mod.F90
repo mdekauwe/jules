@@ -185,7 +185,7 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'heat_dam', 'phen_shed_debt',                                       &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
-           'store_w', 'store_c', 'store_w_xyl',                                &
+           'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &

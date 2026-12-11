@@ -186,11 +186,12 @@ END TYPE var_metadata
 ! Array holding the metadata for all model variables that we can use for input
 ! or output. The CABLE land surface model adds 10 prognostics for tiled
 ! soil/snow prognostics.
-INTEGER, PARAMETER :: n_vars = 876 ! upstream 723 + 143 on global_change_ecology
+INTEGER, PARAMETER :: n_vars = 877 ! upstream 723 + 143 on global_change_ecology
                                    ! + 5 vcmax_ontogeny (3 state,
                                    ! vcmax_ont_syn, vcmax_ont_cost) + 4
                                    ! one-way senescence (3 state,
                                    ! phen_sen_stage) + t_leaf_dt_pft
+                                   ! + store_q_frac
 TYPE(var_metadata) :: metadata(n_vars)
 
 ! Include the metadata DATA statement

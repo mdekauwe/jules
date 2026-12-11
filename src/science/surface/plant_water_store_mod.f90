@@ -84,8 +84,8 @@ MODULE plant_water_store_mod
 !
 ! These exchanges (store_q_frac) are taken from, or given to, the soil
 ! layers with the PFT's root weights in sf_evap over the next timestep.
-! They are not written to the dump: a restart from a dump written on a
-! TRIFFID step drops them.
+! They are written to the dump (with l_veg_compete), so a restart from a
+! dump written on a TRIFFID step takes them.
 !
 ! MDK, 11/12/26
 

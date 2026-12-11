@@ -400,6 +400,12 @@ IF ( ANY( pft_xylem_impairment_model(:) /= 0 ) ) THEN
   ! MDK, 12/11/26
   IF ( l_ximpair_cav_water )                                                   &
     CALL add_to_list( 'store_w_xyl', nvars, identifiers )
+  ! The water to exchange with the soil after TRIFFID changed the
+  ! fractions, taken at the next timestep.
+  !
+  ! MDK, 11/12/26
+  IF ( l_veg_compete .AND. ( l_som_capacitance_on .OR. l_ximpair_cav_water ) )&
+    CALL add_to_list( 'store_q_frac', nvars, identifiers )
   ! Per-segment memory: the leaf segment's own cap, and the stem psi for
   ! the PLC output until the first update.
   !
