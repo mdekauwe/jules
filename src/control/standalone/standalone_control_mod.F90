@@ -119,9 +119,8 @@ USE jules_water_tracers_mod,  ONLY: l_wtrac_jls
 USE jules_deposition_mod,     ONLY: l_deposition
 USE conversions_mod,          ONLY: pi_over_180
 USE model_grid_mod,           ONLY: latitude
-! Latitude for the day length of one-way senescence.
-! MDK, 08/12/26
-USE jules_vegetation_mod,     ONLY: vcmax_ontogeny, vcmax_ontogeny_on
+! Latitude for budburst and the day length of one-way senescence.
+! MDK, 11/12/26
 USE phen_budburst_mod,        ONLY: phen_sen_set_lat
 
 !-------------------------------------------------------------------------------
@@ -486,13 +485,13 @@ ELSE
   psparms%cosz_ij(:,:) = 1.0
 END IF
 
-! The latitude of the land points for the day length of one-way senescence
-! (vcmax_ontogeny = 1, phen_budburst_mod); stored once.
+! The latitude of the land points for budburst and one-way senescence
+! (phen_budburst_mod): the start of the budburst year and the day length;
+! stored once.
 !
-! MDK, 08/12/26
-IF ( vcmax_ontogeny == vcmax_ontogeny_on )                                     &
-  CALL phen_sen_set_lat( land_pts, t_i_length, t_j_length,                     &
-                         ainfo%land_index, latitude )
+! MDK, 11/12/26
+CALL phen_sen_set_lat( land_pts, t_i_length, t_j_length, ainfo%land_index,     &
+                       latitude )
 
 IF ( i_sea_alb_method == 3 ) THEN
   ! Calculate the 10m wind speed.

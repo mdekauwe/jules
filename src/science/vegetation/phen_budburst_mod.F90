@@ -22,7 +22,7 @@ MODULE phen_budburst_mod
 !      this year's budburst.
 !   2. Budburst is on day of year phen_bb_doy, or on the day the growing
 !      degree-days reach phen_bb_gdd (degC d). The growing degree-days are
-!      summed from 1 January over each time step,
+!      summed from the winter solstice over each time step,
 !
 !        GDD = SUM MAX(T_air - phen_bb_tbase, 0) * dt / 86400,
 !
@@ -82,19 +82,28 @@ MODULE phen_budburst_mod
 !      The day's air temperature extremes are not in dumps, which are
 !      written at the start of a day.
 !
-! The year starts on 1 January, which suits northern-hemisphere seasons. A
-! point that never reaches phen_bb_gdd in a year stays leafless that year,
-! as a site too cold for the PFT, so set budburst only for deciduous PFTs.
+! The budburst year starts on the first time step of the local winter
+! solstice, the day the declination of the day-length formula above is
+! furthest into the other hemisphere: day of year ndays - 10 (about 21
+! December) at latitudes >= 0, NINT(ndays / 2) - 10 (about 22 June) south
+! of the equator. So the degree-days are summed through each hemisphere's
+! own winter and spring, as in CLM's seasonal-deciduous onset, which sums
+! them once the days lengthen after the winter solstice. phen_bb_doy is
+! still a day of year: budburst is on the first day at least as many days
+! after the solstice as phen_bb_doy is. A point that never reaches
+! phen_bb_gdd in a year stays leafless that year, as a site too cold for
+! the PFT, so set budburst only for deciduous PFTs.
 !
 ! For each land point and PFT the module keeps, in dumps, the growing
-! degree-days since 1 January (degC d), the day of year of this year's
+! degree-days since the winter solstice (degC d), the day of year of this
+! year's
 ! budburst (-1 until it happens) and whether the PFT is dormant (1) or
 ! not (0). The budburst day is public so other schemes, such as the
 ! store's leaf flush, can start at the model's budburst. With
 ! vcmax_ontogeny = 1 it also keeps S, the commitment day and the canopy
 ! fraction at commitment, public for later coupling (resorption).
 !
-! MDK, 08/12/26
+! MDK, 11/12/26
 !-----------------------------------------------------------------------------
 
 USE um_types, ONLY: real_jlslsm
@@ -123,7 +132,8 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_phen0(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_tlo(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_thi(:,:)
 
-! Latitude of each land point (radians), from phen_sen_set_lat.
+! Latitude of each land point (radians), from phen_sen_set_lat: the day
+! length and the start of the budburst year.
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_lat(:)
 
 CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName='PHEN_BUDBURST_MOD'
@@ -190,10 +200,10 @@ END FUNCTION phen_sen_committed
 
 !-----------------------------------------------------------------------------
 ! Stores the latitude of each land point (from the model grid, in degrees)
-! for the day length of one-way senescence. Done once; called by the
-! standalone driver when vcmax_ontogeny = 1.
+! for the day length of one-way senescence and the start of the budburst
+! year. Done once; called by the standalone driver.
 !
-! MDK, 08/12/26
+! MDK, 11/12/26
 !-----------------------------------------------------------------------------
 SUBROUTINE phen_sen_set_lat( land_pts, row_length, rows, land_index,          &
                              latitude )
@@ -288,11 +298,12 @@ END SUBROUTINE phen_bb_alloc
 ! it adds the step's growing degree-days and marks budburst. It does
 ! nothing for a PFT without budburst.
 !
-! On the first time step of 1 January the degree-days go back to 0 and
-! the budburst day to -1 (not yet). Budburst happens on the first step on
-! which the day of year reaches phen_bb_doy or the degree-days reach
-! phen_bb_gdd. That day is stored as this year's budburst day, and the PFT
-! is no longer dormant.
+! On the first time step of the local winter solstice (phen_year_start)
+! the degree-days go back to 0 and the budburst day to -1 (not yet).
+! Budburst happens on the first step on which the days since the solstice
+! reach those of phen_bb_doy, or the degree-days reach phen_bb_gdd. That
+! day of year is stored as this year's budburst day, and the PFT is no
+! longer dormant.
 !
 ! With one-way senescence (phen_sen_on), budburst also clears the
 ! senescence sum, the commitment day and the canopy fraction at
@@ -341,8 +352,8 @@ REAL(KIND=real_jlslsm), INTENT(IN) ::                                          &
 INTEGER :: j, l, errcode
 ! Day of the year; days in the year.
 REAL(KIND=real_jlslsm) :: doy, ndays
-! First time step of the year.
-LOGICAL :: l_new_year
+! Day of year the budburst year starts at the point.
+REAL(KIND=real_jlslsm) :: doy_start
 ! One-way senescence: PFT has it; first and last time step of the day.
 LOGICAL :: l_sen, l_day_start, l_day_end
 ! The day's mean air temperature (degC); day length of the day and the day
@@ -360,12 +371,9 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
 
 CALL phen_bb_alloc( land_pts )
 
-doy = REAL(day_of_year(current_time%year, current_time%month,                  &
-                       current_time%day, l_360, l_leap))
-
-! First time step of the year: restart the degree-days and budburst.
-l_new_year = current_time%month == 1 .AND. current_time%day == 1 .AND.         &
-             REAL(current_time%time) < timestep
+doy   = REAL(day_of_year(current_time%year, current_time%month,                &
+                         current_time%day, l_360, l_leap))
+ndays = REAL(days_in_year(current_time%year, l_360, l_leap))
 
 ! One-way senescence: the day's first and last time step, and the day
 ! lengths of the day and the day before.
@@ -373,16 +381,20 @@ l_sen       = phen_sen_on(ft)
 l_day_start = REAL(current_time%time) < timestep
 l_day_end   = REAL(current_time%time) + timestep > rsec_per_day - 0.5
 
-IF (l_sen .AND. .NOT. ALLOCATED(phen_sen_lat)) THEN
+IF (.NOT. ALLOCATED(phen_sen_lat)) THEN
   errcode = 101
   CALL ereport(RoutineName, errcode,                                           &
-               'vcmax_ontogeny = 1 needs the latitude of the land points ' // &
+               'Budburst needs the latitude of the land points ' //            &
                '(phen_sen_set_lat), set by the standalone driver.')
 END IF
 
 DO j = 1,veg_pts
   l = veg_index(j)
-  IF (l_new_year) THEN
+  doy_start = phen_year_start(phen_sen_lat(l), ndays)
+
+  ! First time step of the budburst year: restart the degree-days and
+  ! budburst.
+  IF (l_day_start .AND. doy == doy_start) THEN
     phen_gdd(l,ft)    = 0.0
     phen_bb_day(l,ft) = -1.0
   END IF
@@ -393,7 +405,9 @@ DO j = 1,veg_pts
                        * timestep / rsec_per_day
 
   IF (phen_bb_day(l,ft) < 0.0) THEN
-    IF ((is_set(phen_bb_doy(ft)) .AND. doy >= phen_bb_doy(ft)) .OR.            &
+    IF ((is_set(phen_bb_doy(ft)) .AND.                                        &
+         days_since(doy, doy_start, ndays) >=                                  &
+         days_since(phen_bb_doy(ft), doy_start, ndays)) .OR.                   &
         (is_set(phen_bb_gdd(ft)) .AND. phen_gdd(l,ft) >= phen_bb_gdd(ft)))     &
     THEN
       phen_bb_day(l,ft)  = doy
@@ -419,7 +433,6 @@ DO j = 1,veg_pts
 
     ! The day's last step: add the day's rate and test commitment.
     IF (l_day_end .AND. phen_dormant(l,ft) < 0.5) THEN
-      ndays  = REAL(days_in_year(current_time%year, l_360, l_leap))
       t_day  = 0.5 * (phen_sen_tlo(l,ft) + phen_sen_thi(l,ft)) - tm
       p_day  = day_length(phen_sen_lat(l), doy, ndays)
       p_prev = day_length(phen_sen_lat(l), doy - 1.0, ndays)
@@ -475,26 +488,31 @@ END FUNCTION phen_bb_blocked
 ! Used by phenol: true when PFT n at land point l is less than
 ! phen_bb_min_days after this year's budburst, so the cold leaf drop is
 ! held off. False without budburst, before this year's budburst, or when
-! phen_bb_min_days <= 0.
+! phen_bb_min_days <= 0. The days since budburst run on across the end of
+! the calendar year.
+!
+! MDK, 11/12/26
 !-----------------------------------------------------------------------------
 LOGICAL FUNCTION phen_bb_in_leaf( l, n )
 
 USE pftparm, ONLY: phen_bb_min_days
 USE model_time_mod, ONLY: current_time
-USE datetime_utils_mod, ONLY: day_of_year
+USE datetime_utils_mod, ONLY: day_of_year, days_in_year
 USE time_info_mod, ONLY: l_360, l_leap
 
 IMPLICIT NONE
 
 INTEGER, INTENT(IN) :: l, n
-REAL(KIND=real_jlslsm) :: doy
+REAL(KIND=real_jlslsm) :: doy, ndays
 
 phen_bb_in_leaf = .FALSE.
 IF (.NOT. phen_bb_on(n) .OR. .NOT. ALLOCATED(phen_bb_day)) RETURN
 IF (phen_bb_day(l,n) < 0.0 .OR. phen_bb_min_days(n) <= 0.0) RETURN
-doy = REAL(day_of_year(current_time%year, current_time%month,                  &
-                       current_time%day, l_360, l_leap))
-phen_bb_in_leaf = doy < phen_bb_day(l,n) + phen_bb_min_days(n)
+doy   = REAL(day_of_year(current_time%year, current_time%month,                &
+                         current_time%day, l_360, l_leap))
+ndays = REAL(days_in_year(current_time%year, l_360, l_leap))
+phen_bb_in_leaf = days_since(doy, phen_bb_day(l,n), ndays) <                  &
+                  phen_bb_min_days(n)
 
 END FUNCTION phen_bb_in_leaf
 
@@ -525,5 +543,43 @@ c   = MAX(-1.0, MIN(1.0, -TAN(lat) * TAN(dec)))
 day_length = 24.0 / pi * ACOS(c)
 
 END FUNCTION day_length
+
+!-----------------------------------------------------------------------------
+! Day of year on which the budburst year starts at latitude lat (radians)
+! in a year of ndays days: the local winter solstice of the day-length
+! declination, ndays - 10 at lat >= 0 and NINT(ndays / 2) - 10 south of
+! the equator.
+!
+! MDK, 11/12/26
+!-----------------------------------------------------------------------------
+REAL(KIND=real_jlslsm) FUNCTION phen_year_start( lat, ndays )
+
+IMPLICIT NONE
+
+REAL(KIND=real_jlslsm), INTENT(IN) :: lat, ndays
+
+IF (lat >= 0.0) THEN
+  phen_year_start = ndays - 10.0
+ELSE
+  phen_year_start = REAL(NINT(0.5 * ndays)) - 10.0
+END IF
+
+END FUNCTION phen_year_start
+
+!-----------------------------------------------------------------------------
+! Days from day of year doy0 to day of year doy, counted forward across
+! the end of the year (0 to ndays - 1).
+!
+! MDK, 11/12/26
+!-----------------------------------------------------------------------------
+REAL(KIND=real_jlslsm) FUNCTION days_since( doy, doy0, ndays )
+
+IMPLICIT NONE
+
+REAL(KIND=real_jlslsm), INTENT(IN) :: doy, doy0, ndays
+
+days_since = MODULO(doy - doy0, ndays)
+
+END FUNCTION days_since
 
 END MODULE phen_budburst_mod
