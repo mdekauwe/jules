@@ -154,7 +154,8 @@ IF ( is_master_task() ) THEN
                  'ximpair_ring_loss_low', 'ximpair_ring_earlywood_c_frac' )
             CYCLE
           ! A dump written without vcmax_opt has no candidate dimension:
-          ! vopt_asum then starts empty (MDK, 06/12/26).
+          ! vopt_asum then starts empty.
+          ! MDK, 06/12/26
           CASE ( 'vopt_asum' )
             CYCLE
           END SELECT

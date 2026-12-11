@@ -80,7 +80,8 @@ INTEGER, ALLOCATABLE ::                                                        &
 ,vcmax_ont_pft(:)
                  ! Vcmax dynamics during ontogeny for this PFT when
                  !  vcmax_ontogeny = 1: 1 on, 0 off (phi 1 and the
-                 !  standard leaf drop). MDK, 08/12/26
+                 !  standard leaf drop).
+                 ! MDK, 08/12/26
 
 REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
  alpha(:)                                                                      &
@@ -721,7 +722,7 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
 ,vcmax_ont_chl(:)                                                              &
                  ! vcmax_ontogeny: chlorophyll of the mature top leaf
                  !  (umol m-2).
-                 !  MDK, 08/12/26
+                 ! MDK, 08/12/26
 ,nsc_t_grow_zero(:)                                                           &
 ,nsc_t_grow_full(:)                                                           &
                  ! Cold limit on the growth sink (degC, daily running mean
@@ -841,7 +842,7 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  ! vcmax_ontogeny = 1: days from commitment until the canopy
                  !  reaches its floor (linear fall).
                  !
-                 !  MDK, 08/12/26
+                 ! MDK, 08/12/26
 ,nsc_cmax(:)                                                                  &
                  ! Store capacity C_max (kg C m-2 of the PFT); > 0 sets it
                  !  directly (e.g. from measured NSC concentrations times
@@ -1539,7 +1540,8 @@ phen_bb_gdd(:) = -1.0e30
 phen_bb_tbase(:) = 0.0
 phen_bb_min_days(:) = 0.0
 ! One-way senescence: Delpierre et al. (2009, Table 3) generic deciduous
-! broadleaf set, for species without their own (MDK, 08/12/26).
+! broadleaf set, for species without their own.
+! MDK, 08/12/26
 phen_sen_pstart(:) = 12.5
 phen_sen_tb(:) = 28.5
 phen_sen_x(:) = 2.0

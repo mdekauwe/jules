@@ -1094,6 +1094,7 @@ LOGICAL ::                                                                     &
       ! it.
       !
       ! MDK, 15/11/26
+
 ! How the stomata respond to xylem impairment (ximpair_stomatal_response).
 ! In both, the stomata decide on the intact (undamaged) path; they differ in
 ! where the damage shows when the damaged path cannot do what the intact one
@@ -1380,25 +1381,6 @@ LOGICAL ::                                                                     &
       ! set it .FALSE. run.
       !
       ! MDK, 24/10/26
-LOGICAL ::                                                                     &
-  l_som_skip_search_wellwatered = .FALSE.
-      ! When .TRUE., skip the full Ci search in
-      ! profit_max_profit_model for any point where hydraulic cost is
-      ! negligible even at the most water-demanding candidate Ci (closest
-      ! to ca) - see som_hc_negligible_tol and the fast path at the top of
-      ! stom_opt_mod's profit_max_profit_model branch.
-      ! Off by default: the fast path places ci at
-      ! ca - 0.001*(ca - ccp), much closer to ca than the top point of the
-      ! flat grid ((ca - ccp)/som_n_sample below ca), so gl there is ~10x
-      ! what the flat search itself would select at som_n_sample=100 -
-      ! i.e. turning it on changes results, not just speed.
-
-REAL(KIND=real_jlslsm) ::                                                      &
-  som_hc_negligible_tol = 0.01
-      ! Threshold (as a fraction of the kmax-kcrit range) below which
-      ! hydraulic cost at the most water-demanding candidate Ci is treated
-      ! as negligible by l_som_skip_search_wellwatered.
-
 REAL(KIND=real_jlslsm) ::                                                      &
   som_light_k = 0.0
       ! Light response on top of the stomatal optimisation (W m-2 of
@@ -1613,7 +1595,6 @@ NAMELIST  / jules_vegetation/                                                  &
     phenol_period, triffid_period, l_trait_phys, l_ht_compete,                 &
     l_bvoc_emis, l_o3_damage, can_model, can_rad_mod, ilayers, leaf_flux_mod,  &
     som_base_parm, som_n_sample, som_n_ci_golden_iter,                         &
-    l_som_skip_search_wellwatered, som_hc_negligible_tol,                      &
     l_som_fast,                                                                &
     l_ximpair_seg_memory, l_ximpair_leaf_loss, l_ximpair_cav_water,            &
     l_ximpair_rec_nsc, l_triffid_nsc, l_ximpair_rec_leaf_turn, l_phen_psi,     &
@@ -1695,6 +1676,13 @@ LOGICAL :: l_lambda_diag = .FALSE.
     ! its optimum (two more evaluations per point)
     !
     ! MDK, 05/11/26
+
+LOGICAL :: l_tleaf_dt_diag = .FALSE.
+    ! Only true if t_leaf_dt_pft is in one of the output profiles: sf_stom
+    ! then does one more leaf energy balance update after the last pass to
+    ! measure how far the leaf temperatures are from converged
+    !
+    ! MDK, 11/12/26
 
 CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName='JULES_VEGETATION_MOD'
 
@@ -1930,13 +1918,6 @@ IF (som_n_ci_golden_iter < 1) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
                'som_n_ci_golden_iter should be greater than or equal to 1')
-END IF
-
-! Check that som_hc_negligible_tol is a valid fraction.
-IF (som_hc_negligible_tol < 0.0 .OR. som_hc_negligible_tol > 1.0) THEN
-  errcode = 101
-  CALL ereport("check_jules_vegetation", errcode,                              &
-               'som_hc_negligible_tol should be between 0 and 1')
 END IF
 
 ! Retired inputs: setting l_som_fast or som_psi_aprox_method stops the run.
@@ -2537,13 +2518,6 @@ IF ( l_som_capacitance_on ) THEN
                  'som_cuticular_leak > 0) requires som_ci_search = 2 ' //      &
                  '(bounded)')
   END IF
-  IF ( l_som_skip_search_wellwatered ) THEN
-    errcode = 101
-    CALL ereport("check_jules_vegetation", errcode,                            &
-                 'Plant capacitance (l_som_capacitance or ' //                 &
-                 'som_cuticular_leak > 0) is not coded with ' //               &
-                 'l_som_skip_search_wellwatered')
-  END IF
 END IF
 
 ! The stomatal optimisation's leak also runs with the multilayer canopy
@@ -2569,14 +2543,13 @@ IF ( l_som_shared_stem .AND.                                                   &
        .NOT. l_som_plant_segments .OR.                                         &
        ( som_psi_solver /= psi_solver_newton .AND.                             &
          som_psi_solver /= psi_solver_lut ) .OR.                               &
-       som_ci_search /= som_ci_bounded .OR.                                    &
-       l_som_skip_search_wellwatered ) ) THEN
+       som_ci_search /= som_ci_bounded ) ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
                'l_som_shared_stem requires can_rad_mod = 7, the stomatal ' //  &
                'optimisation, l_som_plant_segments, som_psi_solver = 2 ' //    &
                'or 3, ' //                                                     &
-               'som_ci_search = 2 and l_som_skip_search_wellwatered=F')
+               'som_ci_search = 2')
 END IF
 IF ( l_som_shared_gain .AND. .NOT. l_som_shared_stem ) THEN
   errcode = 101
@@ -2764,6 +2737,17 @@ IF ( l_vcmax_ont_sen .AND. vcmax_ontogeny /= vcmax_ontogeny_on ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
                'l_vcmax_ont_sen requires vcmax_ontogeny = 1')
+END IF
+
+! The ontogeny's marginal gain raises Jmax and Vcmax by the same factor;
+! Johnson-Berry holds Vqmax, a nonlinear function of Jmax, in jmax.
+! MDK, 11/12/26
+IF ( vcmax_ontogeny == vcmax_ontogeny_on .AND. photo_model == photo_johnson )  &
+THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'vcmax_ontogeny = 1 does not work with photo_model = 4 ' //     &
+               '(Johnson-Berry)')
 END IF
 
 ! Johnson-Berry C3 leaves take the Farquhar path, so the factor scales Vcmax
@@ -3213,10 +3197,6 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' som_n_ci_golden_iter = ', som_n_ci_golden_iter
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
-WRITE(lineBuffer,*) ' l_som_skip_search_wellwatered = ',                       &
-                    l_som_skip_search_wellwatered
-CALL jules_print('jules_vegetation_mod',lineBuffer)
-
 WRITE(lineBuffer,*) ' som_ci_search = ', som_ci_search
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3364,8 +3344,6 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_som_rhizo_mfp = ', l_som_rhizo_mfp
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
-WRITE(lineBuffer,*) ' som_hc_negligible_tol = ', som_hc_negligible_tol
-CALL jules_print('jules_vegetation_mod',lineBuffer)
 
 WRITE(lineBuffer,*) ' som_gl_max = ', som_gl_max
 CALL jules_print('jules_vegetation_mod',lineBuffer)
@@ -3512,14 +3490,14 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 INTEGER, PARAMETER :: no_of_types = 3
 INTEGER, PARAMETER :: n_int = 31
                                   ! The INTEGER items of my_namelist.
-INTEGER, PARAMETER :: n_real = 30 + (n_photo_coef * 5)
-                                  ! The REAL items: 30 scalars and the five
+INTEGER, PARAMETER :: n_real = 29 + (n_photo_coef * 5)
+                                  ! The REAL items: 29 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 70 + npft_max
-                                  ! The LOGICAL items: 70 scalars and
+INTEGER, PARAMETER :: n_log = 69 + npft_max
+                                  ! The LOGICAL items: 69 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
-                                  ! MDK, 16/11/26
+                                  ! MDK, 11/12/26
 
 TYPE :: my_namelist
   SEQUENCE
@@ -3575,7 +3553,6 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: vcmax_ont_resorb   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: vcmax_ont_an_ref   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: stanton_leaf
-  REAL(KIND=real_jlslsm) :: som_hc_negligible_tol
   REAL(KIND=real_jlslsm) :: som_gl_max
   REAL(KIND=real_jlslsm) :: som_light_k   ! MDK, 07/11/26
   REAL(KIND=real_jlslsm) :: ximpair_frozen_frac   ! MDK, 06/11/26
@@ -3589,7 +3566,6 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: leaf_shelter
   REAL(KIND=real_jlslsm) :: leaf_wind_ext
   REAL(KIND=real_jlslsm) :: root_mass_min
-  LOGICAL :: l_som_skip_search_wellwatered
   LOGICAL :: l_som_fast
   LOGICAL :: l_som_supply_limit
   LOGICAL :: l_som_root_supply
@@ -3720,7 +3696,6 @@ IF (mype == 0) THEN
   my_nml % vcmax_ont_resorb  = vcmax_ont_resorb
   my_nml % vcmax_ont_an_ref  = vcmax_ont_an_ref
   my_nml % stanton_leaf    = stanton_leaf
-  my_nml % som_hc_negligible_tol = som_hc_negligible_tol
   my_nml % som_gl_max = som_gl_max
   my_nml % som_light_k = som_light_k
   my_nml % ximpair_frozen_frac = ximpair_frozen_frac
@@ -3731,7 +3706,6 @@ IF (mype == 0) THEN
   my_nml % rd_globresp_r2 = rd_globresp_r2
   my_nml % rd_globresp_days = rd_globresp_days
   my_nml % leaf_resp_model = leaf_resp_model
-  my_nml % l_som_skip_search_wellwatered = l_som_skip_search_wellwatered
   my_nml % l_som_fast = l_som_fast
   my_nml % l_som_supply_limit = l_som_supply_limit
   my_nml % l_som_root_supply = l_som_root_supply
@@ -3863,7 +3837,6 @@ IF (mype /= 0) THEN
   vcmax_ont_resorb  = my_nml % vcmax_ont_resorb
   vcmax_ont_an_ref  = my_nml % vcmax_ont_an_ref
   stanton_leaf    = my_nml % stanton_leaf
-  som_hc_negligible_tol = my_nml % som_hc_negligible_tol
   som_gl_max = my_nml % som_gl_max
   som_light_k = my_nml % som_light_k
   ximpair_frozen_frac = my_nml % ximpair_frozen_frac
@@ -3874,7 +3847,6 @@ IF (mype /= 0) THEN
   rd_globresp_r2 = my_nml % rd_globresp_r2
   rd_globresp_days = my_nml % rd_globresp_days
   leaf_resp_model = my_nml % leaf_resp_model
-  l_som_skip_search_wellwatered = my_nml % l_som_skip_search_wellwatered
   l_som_fast = my_nml % l_som_fast
   l_som_supply_limit = my_nml % l_som_supply_limit
   l_som_root_supply = my_nml % l_som_root_supply

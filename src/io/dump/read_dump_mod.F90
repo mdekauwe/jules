@@ -317,7 +317,8 @@ DO i = 1,nvars
                'phen_sen_phen0' )
           ! sf_stom state: -1 = not yet set. vcmax_ont_an: no antecedent
           ! marginal photosynthesis yet. phen_sen_day, phen_sen_phen0: not
-          ! committed (MDK, 08/12/26).
+          ! committed.
+          ! MDK, 08/12/26
           global_data_2d(:,1:npft) = -1.0
         ! Day the youngest ring's earlywood started: none yet.
         !
@@ -338,7 +339,8 @@ DO i = 1,nvars
           global_data_2d(:,1:npft) = -1.0
         CASE ( 'phen_fbleaf', 'ximpair_area_w', 'shed_f_psi',                  &
                'vcmax_ont_phi' )
-          ! vcmax_ont_phi: mature photosynthetic N (MDK, 08/12/26).
+          ! vcmax_ont_phi: mature photosynthetic N.
+          ! MDK, 08/12/26
           global_data_2d(:,1:npft) = 1.0
         ! Fuse: no value yet today.
         !

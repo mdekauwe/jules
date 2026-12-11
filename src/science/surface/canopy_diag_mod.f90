@@ -49,12 +49,17 @@ MODULE canopy_diag_mod
 !   and the shaded leaves at the conductance the optimisation chose (Pa),
 !   before any cuticular leak or stem store balance. Two-leaf canopy
 !   (can_rad_mod = 7) only.
+! - t_leaf_dt_pft: how far the leaf temperatures are from converged after
+!   the last pass of the two-leaf canopy with l_leaf_temp: the largest
+!   change, over the sunlit and shaded leaves, that one more leaf energy
+!   balance update at the final stomatal conductances would make (K).
+!   Worked out only when it is output (l_tleaf_dt_diag).
 !
 ! The arrays are allocated on first use and are 0 where not set. sf_stom
 ! writes them (physiol writes gsoil_pft) and extract_var reads them for
 ! output.
 !
-! MDK, 08/12/26
+! MDK, 11/12/26
 !-----------------------------------------------------------------------------
 
 USE um_types, ONLY: real_jlslsm
@@ -66,7 +71,7 @@ PUBLIC :: gc_stomatal_pft, gsoil_pft, t_can_air_pft, q_can_air_pft,           &
           h_leaf_pft, le_leaf_pft, h_leaf_pts, le_leaf_pts, canopy_diag_alloc, &
           gs_sun_pft, gs_shd_pft, lai_sun_pft, vcmax_pft, jmax_pft,           &
           anetc_pft, anetl_top_pft, anetl_bot_pft, psi_leaf_sun_pft,          &
-          psi_leaf_shd_pft
+          psi_leaf_shd_pft, t_leaf_dt_pft
 
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE ::                                   &
   ! (land_pts, npft): see the header.
@@ -74,7 +79,7 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE ::                                   &
   q_can_air_pft(:,:), h_leaf_pft(:,:), le_leaf_pft(:,:),                     &
   gs_sun_pft(:,:), gs_shd_pft(:,:), lai_sun_pft(:,:), vcmax_pft(:,:),       &
   jmax_pft(:,:), anetc_pft(:,:), anetl_top_pft(:,:), anetl_bot_pft(:,:),     &
-  psi_leaf_sun_pft(:,:), psi_leaf_shd_pft(:,:)
+  psi_leaf_sun_pft(:,:), psi_leaf_shd_pft(:,:), t_leaf_dt_pft(:,:)
 ! (land_pts): the leaf balance's H and LE of the current PFT, passed
 ! from leaf_temp_update_n to the caller (W m-2, ground).
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: h_leaf_pts(:), le_leaf_pts(:)
@@ -111,7 +116,8 @@ IF ( .NOT. ALLOCATED(gc_stomatal_pft) ) THEN
             jmax_pft(n_land_pts,npft), anetc_pft(n_land_pts,npft),            &
             anetl_top_pft(n_land_pts,npft), anetl_bot_pft(n_land_pts,npft),   &
             psi_leaf_sun_pft(n_land_pts,npft),                                 &
-            psi_leaf_shd_pft(n_land_pts,npft) )
+            psi_leaf_shd_pft(n_land_pts,npft),                                 &
+            t_leaf_dt_pft(n_land_pts,npft) )
   gc_stomatal_pft(:,:) = 0.0
   gsoil_pft(:,:)       = 0.0
   t_can_air_pft(:,:)   = 0.0
@@ -130,6 +136,7 @@ IF ( .NOT. ALLOCATED(gc_stomatal_pft) ) THEN
   anetl_bot_pft(:,:)   = 0.0
   psi_leaf_sun_pft(:,:) = 0.0
   psi_leaf_shd_pft(:,:) = 0.0
+  t_leaf_dt_pft(:,:)    = 0.0
 END IF
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)

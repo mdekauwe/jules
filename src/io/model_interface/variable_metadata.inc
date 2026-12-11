@@ -10990,7 +10990,8 @@ DATA metadata(846) / var_metadata(                                             &
     "-"                                                                        &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for vcmax_ont_phi (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for vcmax_ont_phi (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(867) / var_metadata(                                             &
 ! String identifier
@@ -11003,7 +11004,8 @@ DATA metadata(867) / var_metadata(                                             &
     "1"                                                                        &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for vcmax_ont_an (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for vcmax_ont_an (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(868) / var_metadata(                                             &
 ! String identifier
@@ -11016,7 +11018,8 @@ DATA metadata(868) / var_metadata(                                             &
     "g C g-1 N d-1"                                                            &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for vcmax_ont_lai (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for vcmax_ont_lai (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(869) / var_metadata(                                             &
 ! String identifier
@@ -11029,7 +11032,8 @@ DATA metadata(869) / var_metadata(                                             &
     "m2 m-2"                                                                   &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for vcmax_ont_syn (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for vcmax_ont_syn (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(870) / var_metadata(                                             &
 ! String identifier
@@ -11042,7 +11046,8 @@ DATA metadata(870) / var_metadata(                                             &
     "g N m-2 d-1"                                                              &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for vcmax_ont_cost (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for vcmax_ont_cost (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(871) / var_metadata(                                             &
 ! String identifier
@@ -11055,7 +11060,8 @@ DATA metadata(871) / var_metadata(                                             &
     "g C m-2 d-1"                                                              &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for phen_sen_s (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for phen_sen_s (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(872) / var_metadata(                                             &
 ! String identifier
@@ -11068,7 +11074,8 @@ DATA metadata(872) / var_metadata(                                             &
     "degC**x d"                                                                &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for phen_sen_day (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for phen_sen_day (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(873) / var_metadata(                                             &
 ! String identifier
@@ -11081,7 +11088,8 @@ DATA metadata(873) / var_metadata(                                             &
     "1"                                                                        &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for phen_sen_phen0 (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for phen_sen_phen0 (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(874) / var_metadata(                                             &
 ! String identifier
@@ -11094,7 +11102,8 @@ DATA metadata(874) / var_metadata(                                             &
     "1"                                                                        &
   ) /
 !-----------------------------------------------------------------------------
-! Metadata for phen_sen_stage (vcmax_ontogeny; MDK, 08/12/26)
+! Metadata for phen_sen_stage (vcmax_ontogeny)
+! MDK, 08/12/26
 !-----------------------------------------------------------------------------
 DATA metadata(875) / var_metadata(                                             &
 ! String identifier
@@ -11353,4 +11362,20 @@ DATA metadata(866) / var_metadata(                                             &
     "Earlywood paid by the store, not yet repaid by wood growth",              &
 ! Units
     "kg m-2"                                                                   &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for t_leaf_dt_pft (leaf temperature convergence)
+!
+! MDK, 11/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(876) / var_metadata(                                             &
+! String identifier
+    't_leaf_dt_pft',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf temperature change one more energy balance update would make " //   &
+    "(two-leaf, l_leaf_temp)",                                                 &
+! Units
+    "K"                                                                        &
   ) /

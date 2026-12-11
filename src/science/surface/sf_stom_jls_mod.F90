@@ -218,6 +218,8 @@ USE canopy_diag_mod, ONLY: canopy_diag_alloc, gc_stomatal_pft, t_can_air_pft,  &
                            q_can_air_pft, h_leaf_pft, le_leaf_pft,            &
                            h_leaf_pts, le_leaf_pts
                             ! MDK, 24/10/26
+USE canopy_diag_mod, ONLY: t_leaf_dt_pft   ! MDK, 11/12/26
+USE jules_vegetation_mod, ONLY: l_tleaf_dt_diag   ! MDK, 11/12/26
 
 
 USE plant_hydraulic_path_mod, ONLY: k_path_zero_flow, kcrit_of_path
@@ -913,7 +915,8 @@ REAL(KIND=real_jlslsm) :: f_sink_feedback(land_pts)
                             ! MDK, 12/11/26
 LOGICAL :: l_units
                             ! Leaf units are summed (vcmax_ontogeny or
-                            ! l_photo_diag; MDK, 08/12/26).
+                            ! l_photo_diag).
+                            ! MDK, 08/12/26
 REAL(KIND=real_jlslsm) :: vcmax_sum(land_pts), vcmax_nw_sum(land_pts)
                             ! The canopy's leaf units' Vcmax (times their
                             ! leaf area; mol m-2 ground s-1) and N weight,
@@ -988,7 +991,8 @@ REAL(KIND=real_jlslsm) :: je_shd_ml(land_pts)
 REAL(KIND=real_jlslsm) :: jmax_sun_ml(land_pts)
                             ! Multilayer with l_leaf_temp: the layer's Jmax
                             ! of the sunlit leaves at their temperature, for
-                            ! vcmax_ontogeny (MDK, 08/12/26).
+                            ! vcmax_ontogeny.
+                            ! MDK, 08/12/26
 REAL(KIND=real_jlslsm) :: jmax_shd_ml(land_pts)
                             ! The same for the shaded leaves.
 REAL(KIND=real_jlslsm) :: rd_sun_ml(land_pts)
@@ -1020,6 +1024,14 @@ REAL(KIND=real_jlslsm) :: n_clamp_lt(land_pts)
                             ! temperature was held at dt_leaf from the
                             ! air in the last leaf temperature
                             ! update of the timestep.
+REAL(KIND=real_jlslsm) :: t_sun_dt(land_pts), t_shd_dt(land_pts),            &
+                          gbw_sun_dt(land_pts), gbw_shd_dt(land_pts),        &
+                          n_clamp_dt(land_pts), h_leaf_keep(land_pts),       &
+                          le_leaf_keep(land_pts)
+                            ! l_tleaf_dt_diag: copies for the extra leaf
+                            ! energy balance update (t_leaf_dt_pft), which
+                            ! leaves the model's own values unchanged.
+                            ! MDK, 11/12/26
                             !
                             ! MDK, 18/10/26
 REAL(KIND=real_jlslsm) :: b_pft_pts(land_pts), c_pft_pts(land_pts)
@@ -2130,7 +2142,8 @@ CASE ( photo_farquhar )
 
   ! The top leaf's radiation to photosystem II (big leaf) times the Vcmax
   ! ontogeny absorptance factor; the two-leaf and multilayer classes apply
-  ! it to their own (MDK, 08/12/26).
+  ! it to their own.
+  ! MDK, 08/12/26
   IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
     DO m = 1,veg_pts
       l     = veg_index(m)
@@ -2724,7 +2737,8 @@ CASE ( 5, 6 )
             DO m = 1,veg_pts
                 l = veg_index(m)
                 ! vont_fabs: the Vcmax ontogeny absorptance factor (1 unless
-                ! vcmax_ontogeny is on; MDK, 08/12/26).
+                ! vcmax_ontogeny is on).
+                ! MDK, 08/12/26
                 i2_sun(l) = sun_term * fapar_sun(l,n) * ipar(l) * vont_fabs(l)
                 i2_shd(l) = sun_term * fapar_shd(l,n) * ipar(l) * vont_fabs(l)
             END DO
@@ -2969,7 +2983,8 @@ CASE ( 5, 6 )
                 END IF
 
                 ! The layer's sunlit and shaded leaves as leaf units (Vcmax
-                ! ontogeny, canopy Vcmax), on the last pass (MDK, 08/12/26).
+                ! ontogeny, canopy Vcmax), on the last pass.
+                ! MDK, 08/12/26
                 l_units = vcmax_ontogeny /= vcmax_ontogeny_off .OR. l_photo_diag
                 IF ( l_units .AND. k == n_pass_ml )                            &
                   CALL leaf_units_ml( n, ci_sun_ml, ci_shd_ml, l_leaf_temp )
@@ -3323,7 +3338,8 @@ ELSE
       DO m = 1,veg_pts
           l = veg_index(m)
           ! vont_fabs: the Vcmax ontogeny absorptance factor (1 unless
-          ! vcmax_ontogeny is on; MDK, 08/12/26).
+          ! vcmax_ontogeny is on).
+          ! MDK, 08/12/26
           i2_sun(l) = sun_term * fapar_sun(l,n) * ipar(l) * vont_fabs(l)
           i2_shd(l) = sun_term * fapar_shd(l,n) * ipar(l) * vont_fabs(l)
       END DO
@@ -3491,7 +3507,8 @@ ELSE
       END DO                 ! K-ITER
 
       ! The layer's sunlit and shaded leaves, which share ci, as leaf units
-      ! (Vcmax ontogeny, canopy Vcmax; MDK, 08/12/26).
+      ! (Vcmax ontogeny, canopy Vcmax).
+      ! MDK, 08/12/26
       IF ( vcmax_ontogeny /= vcmax_ontogeny_off .OR. l_photo_diag )            &
         CALL leaf_units_ml( n, ci, ci, .FALSE. )
 
@@ -3894,7 +3911,8 @@ CASE ( 1 )
 
   ! The big leaf as one leaf unit (Vcmax ontogeny, canopy Vcmax), its N
   ! weight fpar; the stomatal optimisation's inputs are already canopy
-  ! totals, the fsmc path's are the top leaf's (MDK, 08/12/26).
+  ! totals, the fsmc path's are the top leaf's.
+  ! MDK, 08/12/26
   IF ( vcmax_ontogeny /= vcmax_ontogeny_off .OR. l_photo_diag ) THEN
     IF ( leaf_flux_mod == leaf_flux_stom_opt ) THEN
       CALL leaf_unit( .TRUE., fpar, vcmaxc, i2c, jmaxc, je, acrc, ci, kc, ko,  &
@@ -4104,7 +4122,8 @@ CASE ( 7 )
 
     ! Radiation to photosystem II of each class (cf. i2 = alpha_elec*acr),
     ! times the Vcmax ontogeny absorptance factor (1 unless
-    ! vcmax_ontogeny is on; MDK, 08/12/26).
+    ! vcmax_ontogeny is on).
+    ! MDK, 08/12/26
     i2_sun(l) = alpha_elec(ft) * apar_mol_sun_2l(l) * vont_fabs(l)
     i2_shd(l) = alpha_elec(ft) * apar_mol_shd_2l(l) * vont_fabs(l)
   END DO
@@ -4384,6 +4403,42 @@ CASE ( 7 )
     END IF
 
   END DO   ! End of iteration loop
+
+  ! How far the leaf temperatures are from converged (t_leaf_dt_pft): one
+  ! more leaf energy balance update at the final conductances, on copies,
+  ! so the model's temperatures, conductances and leaf H and LE are
+  ! unchanged.
+  ! MDK, 11/12/26
+  IF ( l_leaf_temp .AND. l_tleaf_dt_diag ) THEN
+    CALL canopy_diag_alloc( land_pts )
+    t_sun_dt(:)   = t_sun_lt(:)
+    t_shd_dt(:)   = t_shd_lt(:)
+    gbw_sun_dt(:) = gbw_sun_lt(:)
+    gbw_shd_dt(:) = gbw_shd_lt(:)
+    n_clamp_dt(:) = 0.0
+    h_leaf_keep(:)  = h_leaf_pts(:)
+    le_leaf_keep(:) = le_leaf_pts(:)
+    CALL leaf_temp_update( ft, land_pts, veg_pts, veg_index, tair, q1,         &
+                           pstar,                                              &
+                           lw_down, u_wind, lai_sun_2l, lai_shd_2l,            &
+                           sw_sun_lt, sw_shd_lt, lwwt_sky_sun_lt,              &
+                           lwwt_sky_shd_lt, lwwt_soil_sun_lt,                  &
+                           lwwt_soil_shd_lt, grad_fac_sun_lt,                  &
+                           grad_fac_shd_lt, lai_wind_sun_lt,                   &
+                           lai_wind_shd_lt, gl_sun, gl_shd, t_sun_dt,          &
+                           t_shd_dt, gbw_sun_dt, gbw_shd_dt, n_clamp_dt )
+    h_leaf_pts(:)  = h_leaf_keep(:)
+    le_leaf_pts(:) = le_leaf_keep(:)
+
+    DO m = 1,veg_pts
+      l = veg_index(m)
+      t_leaf_dt_pft(l,ft) = 0.0
+      IF ( lai_sun_2l(l) > EPSILON(0.0) ) t_leaf_dt_pft(l,ft) =                &
+        ABS(t_sun_dt(l) - t_sun_lt(l))
+      IF ( lai_shd_2l(l) > EPSILON(0.0) ) t_leaf_dt_pft(l,ft) =                &
+        MAX(t_leaf_dt_pft(l,ft), ABS(t_shd_dt(l) - t_shd_lt(l)))
+    END DO
+  END IF
 
   IF ( l_som_coupled_e ) CALL cpl_state_save( ft, land_pts, veg_pts, veg_index,&
                                               gl_sun, gl_shd, gbw_sun_lt,      &
@@ -7865,7 +7920,8 @@ DO m = 1,veg_pts
     vcmax_ref(l) = neff(ft) * nleaf(l)
   END IF
 
-  ! Vcmax dynamics during ontogeny (vcmax_ontogeny_mod; MDK, 08/12/26).
+  ! Vcmax dynamics during ontogeny (vcmax_ontogeny_mod).
+  ! MDK, 08/12/26
   IF ( l_vont ) vcmax_ref(l) = vcmax_ref(l) * vont_fac(l)
 
 END DO

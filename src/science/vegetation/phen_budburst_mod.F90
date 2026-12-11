@@ -265,7 +265,8 @@ IF (.NOT. ALLOCATED(phen_dormant)) THEN
   phen_dormant(:,:) = 0.0
 END IF
 
-! One-way senescence (MDK, 07/12/26).
+! One-way senescence.
+! MDK, 07/12/26
 IF (.NOT. ALLOCATED(phen_sen_s)) THEN
   ALLOCATE(phen_sen_s(land_pts, npft), phen_sen_day(land_pts, npft),          &
            phen_sen_phen0(land_pts, npft), phen_sen_tlo(land_pts, npft),      &
@@ -300,7 +301,7 @@ END SUBROUTINE phen_bb_alloc
 ! senescence rate is added to S and commitment is tested (module header,
 ! item 4).
 !
-! MDK, 08/12/26
+! MDK, 11/12/26
 !-----------------------------------------------------------------------------
 SUBROUTINE phen_bb_update( land_pts, veg_pts, veg_index, ft, timestep, tair )
 
@@ -389,7 +390,7 @@ DO j = 1,veg_pts
   IF (is_set(phen_bb_gdd(ft)))                                                 &
     phen_gdd(l,ft) = phen_gdd(l,ft)                                            &
                      + MAX(tair(l) - tm - phen_bb_tbase(ft), 0.0)              &
-                       * timestep / 86400.0
+                       * timestep / rsec_per_day
 
   IF (phen_bb_day(l,ft) < 0.0) THEN
     IF ((is_set(phen_bb_doy(ft)) .AND. doy >= phen_bb_doy(ft)) .OR.            &

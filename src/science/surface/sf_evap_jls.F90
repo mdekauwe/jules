@@ -58,6 +58,7 @@ USE jules_vegetation_mod, ONLY: l_som_hydraulic_redistribution   ! MDK, 15/11/26
 USE plant_hydraulic_path_mod, ONLY: redist_pft, layer_water,                   &
                                     layer_space   ! MDK, 16/11/26
 USE plant_water_store_mod, ONLY: store_q_xyl
+USE plant_water_store_mod, ONLY: store_q_frac   ! MDK, 11/12/26
 USE plant_water_store_mod, ONLY: store_q, store_return, store_wt_root,         &
                                  store_w_soil, store_w_root_avail
 USE ereport_mod, ONLY: ereport
@@ -1063,6 +1064,27 @@ DO m = 1,sm_levels
     END IF
   END IF
 END DO !sm_levels
+
+! Water exchanged with the soil because TRIFFID changed the PFTs' fractions
+! on the last TRIFFID step (store_q_frac, plant_water_store_mod): taken from
+! (> 0) or given to (< 0) the soil layers with the PFT's root weights, once.
+! MDK, 11/12/26
+IF ( l_store .AND. ALLOCATED(store_q_frac) .AND.                               &
+     ALLOCATED(store_wt_root) ) THEN
+  DO n = 1,npft
+!$OMP DO SCHEDULE(STATIC)
+    DO l = 1,land_pts
+      IF ( store_q_frac(l,n) /= 0.0 ) THEN
+        DO m = 1,sm_levels
+          ext_soilt(l,1,m) = ext_soilt(l,1,m)                                  &
+                             + store_wt_root(l,m,n) * store_q_frac(l,n)
+        END DO
+        store_q_frac(l,n) = 0.0
+      END IF
+    END DO
+!$OMP END DO
+  END DO
+END IF
 
 ! Hydraulic redistribution (l_som_hydraulic_redistribution): the water the
 ! PFTs' roots move between the soil layers, weighted by each PFT's share of

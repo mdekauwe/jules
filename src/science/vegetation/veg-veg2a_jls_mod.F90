@@ -71,6 +71,7 @@ USE jules_vegetation_mod, ONLY: frac_min, l_crop,                              &
 ! MDK, 17/10/26
 USE triffid_nsc_mod, ONLY: nsc_pft, nsc_resp_pft, nsc_dc_pft
 USE triffid_nsc_mod, ONLY: nsc_repair_claim   ! MDK, 04/11/26
+USE plant_water_store_mod, ONLY: store_frac_change   ! MDK, 11/12/26
 
 USE veg_param, ONLY: litc_norm, agric
 
@@ -782,6 +783,12 @@ IF (l_triffid .AND.                                                            &
   !---------------------------------------------------------------------------
   CALL tilepts(land_pts, frac, surft_pts, surft_index, l_lice_point,           &
                l_lice_surft)
+
+  ! The plant's water when the fractions change (plant_water_store_mod):
+  ! the store and the stem conduits are per unit area of the tile.
+  ! MDK, 11/12/26
+  CALL store_frac_change( land_pts, nnpft, frac_old(:,1:nnpft),               &
+                          frac(:,1:nnpft), atimestep )
 
   !---------------------------------------------------------------------------
   ! Reset the accumulation fluxes to zero in equilibrium mode.

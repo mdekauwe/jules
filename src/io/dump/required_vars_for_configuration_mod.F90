@@ -558,7 +558,8 @@ IF ( ANY(is_set(phen_bb_doy(:))) .OR. ANY(is_set(phen_bb_gdd(:))) ) THEN
   CALL add_to_list( 'phen_bb_day', nvars, identifiers )
   CALL add_to_list( 'phen_dormant', nvars, identifiers )
 
-  ! One-way senescence (vcmax_ontogeny; MDK, 08/12/26).
+  ! One-way senescence (vcmax_ontogeny).
+  ! MDK, 08/12/26
   IF ( vcmax_ontogeny == vcmax_ontogeny_on ) THEN
     CALL add_to_list( 'phen_sen_s', nvars, identifiers )
     CALL add_to_list( 'phen_sen_day', nvars, identifiers )

@@ -82,6 +82,7 @@ USE canopy_diag_mod, ONLY: gs_sun_pft, gs_shd_pft, lai_sun_pft
 USE canopy_diag_mod, ONLY: vcmax_pft, jmax_pft, anetc_pft, anetl_top_pft,      &
                            anetl_bot_pft
 USE canopy_diag_mod, ONLY: psi_leaf_sun_pft, psi_leaf_shd_pft
+USE canopy_diag_mod, ONLY: t_leaf_dt_pft   ! MDK, 11/12/26
 USE stom_opt_jls_mod, ONLY: som_lambda_eff_pft
 USE jules_vegetation_mod, ONLY: l_ximpair_seg_memory
 USE pftparm, ONLY: seg_kfac, seg_rel_k
@@ -3809,7 +3810,7 @@ CASE ('cica_ratio_pft')
 CASE ( 'gc_stomatal_pft', 'gsoil_pft', 'h_leaf_pft', 'le_leaf_pft',          &
        'gs_sun_pft', 'gs_shd_pft', 'lai_sun_pft',                             &
        'vcmax', 'jmax', 'anetc', 'anetl_top', 'anetl_bot',                    &
-       'psi_leaf_sun_pft', 'psi_leaf_shd_pft' )
+       'psi_leaf_sun_pft', 'psi_leaf_shd_pft', 't_leaf_dt_pft' )
   workspace_pft(:,:) = 0.0
   IF ( ALLOCATED(gc_stomatal_pft) ) THEN
     SELECT CASE ( get_string_identifier(var_id) )
@@ -3845,6 +3846,8 @@ CASE ( 'gc_stomatal_pft', 'gsoil_pft', 'h_leaf_pft', 'le_leaf_pft',          &
       workspace_pft(:,:) = h_leaf_pft
     CASE ( 'le_leaf_pft' )
       workspace_pft(:,:) = le_leaf_pft
+    CASE ( 't_leaf_dt_pft' )
+      workspace_pft(:,:) = t_leaf_dt_pft
     END SELECT
   END IF
   cube_land = cube_from_array(workspace_pft)

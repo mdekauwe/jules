@@ -24,7 +24,7 @@ MODULE xylem_impairment_kmax_mod
 !
 !   kmax'' = w_n * k_new + (1 - w_n) * kmax',  w_n = ximpair_new_kmax_weight,
 !
-! limited to [kcrit, kmax'].
+! limited to [kcrit, kmax']. Once kmax' <= k_thr it is held.
 !
 ! The curve is refitted to the impaired kmax so that it passes through the
 ! intact curve at b'. For the cumulative Weibull curve k = kmax * EXP(-(psi
@@ -129,7 +129,11 @@ END SUBROUTINE xylem_kmax_refit_curve
 ! header). The conductances at the leaf and in the root zone are those of
 ! the impaired curve at psi_leaf and psi_root (Pa).
 !
-! MDK, 21/11/26
+! The threshold T is a loss of conductance that does no damage. As the
+! impaired kmax K falls towards T the damage per step falls to zero, so once
+! K is at or below T it is held: no further damage, and no recovery.
+!
+! MDK, 11/12/26
 ! ---------------------------------------------------------------------
 SUBROUTINE update_xylem_impairment_kmax( n_land_pts, n_open_pts, open_index,   &
                                          pft, psi_leaf, psi_root,              &
@@ -183,6 +187,10 @@ IF ( n_open_pts > 0 ) THEN
 
   DO j = 1, n_open_pts
     l = open_index(j)
+
+    ! At or below the threshold: K is held.
+    IF ( impaired_k_max(l) - ximpair_threshold(pft) <=                         &
+         1.0e-4 * impaired_k_max(l) ) CYCLE
 
     ! The target kmax, a weighted mean of the leaf and root zone conductance.
     k_new = ximpair_leaf_weight(pft) * k_leaf(l)                               &

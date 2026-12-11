@@ -119,7 +119,8 @@ USE jules_water_tracers_mod,  ONLY: l_wtrac_jls
 USE jules_deposition_mod,     ONLY: l_deposition
 USE conversions_mod,          ONLY: pi_over_180
 USE model_grid_mod,           ONLY: latitude
-! Latitude for the day length of one-way senescence (MDK, 08/12/26).
+! Latitude for the day length of one-way senescence.
+! MDK, 08/12/26
 USE jules_vegetation_mod,     ONLY: vcmax_ontogeny, vcmax_ontogeny_on
 USE phen_budburst_mod,        ONLY: phen_sen_set_lat
 

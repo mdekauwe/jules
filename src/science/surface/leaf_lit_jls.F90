@@ -56,7 +56,8 @@ REAL(KIND=real_jlslsm) ::                                                      &
 LOGICAL ::                                                                     &
  l_sen                      ! WORK One-way senescence for this PFT
 !                                  (vcmax_ontogeny = 1): no cold
-!                                  amplifier (MDK, 08/12/26).
+!                                  amplifier.
+!                                  MDK, 08/12/26
 
 INTEGER ::                                                                     &
  j,l                        ! Loop counters

@@ -1210,13 +1210,15 @@ DO i = 1, nvars_required
     CALL dict_set(defaults_dict, identifiers(i), 0.0)
   CASE ( 'phen_bb_day' )
     CALL dict_set(defaults_dict, identifiers(i), -1.0)
-  ! One-way senescence: no sum, not committed (MDK, 07/12/26).
+  ! One-way senescence: no sum, not committed.
+  ! MDK, 07/12/26
   CASE ( 'phen_sen_s' )
     CALL dict_set(defaults_dict, identifiers(i), 0.0)
   CASE ( 'phen_sen_day', 'phen_sen_phen0' )
     CALL dict_set(defaults_dict, identifiers(i), -1.0)
   ! Vcmax dynamics during ontogeny: mature photosynthetic N, no antecedent
-  ! marginal photosynthesis, no last LAI (MDK, 08/12/26).
+  ! marginal photosynthesis, no last LAI.
+  ! MDK, 08/12/26
   CASE ( 'vcmax_ont_phi' )
     CALL dict_set(defaults_dict, identifiers(i), 1.0)
   CASE ( 'vcmax_ont_an' )

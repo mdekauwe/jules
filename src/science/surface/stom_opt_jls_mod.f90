@@ -24,9 +24,8 @@ PUBLIC stom_opt_mod, g_of_geff, e_of_g,                                        &
 ! (mol CO2 per mol H2O; = umol per mmol * 1e-3), from the bounded Ci
 ! search (som_ci_search = 2: profit max, CMax, CGain, CAP, ProfitMax2), by
 ! a finite difference about the chosen Ci on the search path. It is 0 for
-! closed stomata, for the other searches, and for open points taken by the
-! well-watered fast path (l_som_skip_search_wellwatered). stom_opt_mod
-! returns it per land point (optional argument lambda_eff);
+! closed stomata and for the other searches. stom_opt_mod returns it per
+! land point (optional argument lambda_eff);
 ! som_lambda_eff_pft: the canopy value per PFT, leaf-area weighted over the
 ! sunlit and shaded leaves by sf_stom (can_rad_mod = 7 only), for the
 ! output lambda_eff_pft.
@@ -306,9 +305,7 @@ END FUNCTION g_of_geff
 ! a score (stom_opt_supply_loss).
 !
 ! stom_opt_mod first sets every point to the closed-stomata state, then
-! runs the chosen model on the points with open stomata. For profit max,
-! points where even the widest opening costs almost no conductance skip
-! the search (fast_path).
+! runs the chosen model on the points with open stomata.
 !
 ! References:
 ! - Sperry, J. S., Venturas, M. D., Anderegg, W. R. L., Mencuccini, M., Mackay,
@@ -359,7 +356,7 @@ USE jules_vegetation_mod, ONLY:                                                &
         cap_profit_model, som_ci_search, som_ci_bounded,                       &
         pm2_profit_model,                                                      &
         som_n_ci_golden_iter,                                                  &
-        l_som_skip_search_wellwatered, som_hc_negligible_tol, l_som_nsl,       &
+        l_som_nsl,                                                             &
         xylem_impairment_none, l_som_plant_segments
 
 USE pftparm, ONLY:                                                             &
@@ -693,50 +690,14 @@ REAL(KIND=real_jlslsm) ::                                                      &
                             ! Dark respiration in al at the optimum (see
                             ! rd).
 
-! -- Negligible-hydraulic-cost fast path (profit_max_profit_model only) --
-! A single-point evaluation at the most water-demanding candidate Ci (near
-! ca) - if even that point's hydraulic cost is negligible, the full Ci
-! search is skipped for that point (see the fast-path block below).
-REAL(KIND=real_jlslsm) ::                                                      &
- ci_fast_path(0:1, open_pts)                                                   &
-,al_fast_path(0:1, open_pts)                                                   &
-,gl_fast_path(0:1, open_pts)                                                   &
-,kl_fast_path(0:1, open_pts)                                                   &
-,kl_hc_fast_path(0:1, open_pts)                                                &
-,psi_fast_path(0:1, open_pts)                                                  &
-,el_fast_path(0:1, open_pts)                                                   &
-,psi_stem_fast_path(0:1, open_pts)                                             &
-                            ! Stem water potential of the fast-path sample
-                            ! (Pa), for psi_stem at fast-path points.
-,hc_fast_path(open_pts)
-
-LOGICAL :: l_fastpath(open_pts)
-
 INTEGER ::                                                                     &
- open_pts_search                                                               &
-                            ! Number of open points still needing the full
-                            ! Ci search after the fast-path check below
-                            ! (== open_pts when l_som_skip_search_wellwatered
-                            ! is .FALSE.).
-,open_index_search(open_pts)                                                   &
-                            ! Compressed subset of open_index holding only
-                            ! the points not resolved by the fast path.
-,open_pts_flat                                                                 &
+ open_pts_flat                                                                 &
                             ! Number of points to run the flat search over
-                            ! (all of open_index_search, or 0 with
-                            ! som_ci_search = 2).
+                            ! (all open points, or 0 with som_ci_search = 2).
 ,open_index_flat(open_pts)
                             ! Compressed subset of open_index for the flat
-                            ! search (same convention as open_index_search).
-
-REAL(KIND=real_jlslsm) :: k0_fp(open_pts)
-                            ! Reference conductance for the fast path's
-                            ! hydraulic cost, as the search's: the zero-
-                            ! flow conductance of the path at the root zone
-                            ! water potential (with the soil link), or
-                            ! kl_hc_max with l_xylem_impairment, so the
-                            ! cost does not jump between fast-path and
-                            ! searched points.
+                            ! search (positions in veg_index, as
+                            ! open_index).
 
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -910,24 +871,20 @@ SELECT CASE (som_profit_model)
 
 CASE (profit_max_profit_model)
 
-  CALL fast_path()
-
   IF (som_ci_search == som_ci_bounded) THEN
     !-------------------------------------------------------------------
     ! Root find for the feasible-range edge, then golden-section within
     ! it - see stom_opt_bounded_search. Never needs the flat search.
     !-------------------------------------------------------------------
     open_pts_flat = 0
-    IF (open_pts_search > 0) THEN
-      CALL bounded_search( open_pts_search, open_index_search )
-      CALL scatter_bnd( open_pts_search, open_index_search, .TRUE. )
+    IF (open_pts > 0) THEN
+      CALL bounded_search( open_pts, open_index )
+      CALL scatter_bnd( open_pts, open_index, .TRUE. )
     END IF
   ELSE
-    ! Every point not resolved by the fast path goes to the flat search
-    ! below.
-    open_pts_flat = open_pts_search
-    open_index_flat(1:open_pts_search) =                                       &
-                                      open_index_search(1:open_pts_search)
+    ! Every open point goes to the flat search below.
+    open_pts_flat = open_pts
+    open_index_flat(1:open_pts) = open_index(1:open_pts)
   END IF
 
   IF (open_pts_flat > 0) CALL profit_max_flat()
@@ -936,7 +893,7 @@ CASE (cmax_profit_model, cgain_profit_model, cap_profit_model,                 &
       pm2_profit_model)
   !-------------------------------------------------------------------
   ! The alternatives to profit max, all on the bounded Ci search for
-  ! every open point (no fast path; see stom_opt_bounded_search). Each
+  ! every open point (see stom_opt_bounded_search). Each
   ! maximises net assimilation A_n (absolute carbon units) minus a cost:
   !   CMax (Wolf et al. 2016; stomata_model = 6): A_n - Theta(psi_leaf),
   !     a carbon cost of leaf water potential.
@@ -1102,111 +1059,6 @@ DO j = 1, n
 END DO
 
 END SUBROUTINE scatter_bnd
-
-!-----------------------------------------------------------------------------
-! Profit max: skip the search at points where water costs the plant almost
-! nothing.
-!
-! The hydraulic cost only grows as Ci rises (wider stomata, more
-! transpiration, lower leaf water potential, less conductance), so it is
-! largest at the top of the Ci range, just below ca. With
-! l_som_skip_search_wellwatered, one Ci just below ca is evaluated at each
-! open point. If that state is feasible and its cost,
-!
-!   (k_ref - k) / (k_ref - k_crit)
-!
-! is below som_hc_negligible_tol, the profit is in effect the carbon gain
-! alone, which rises with Ci, so the search would end at this same Ci and
-! the point takes this state directly. k_ref is the conductance of the
-! path with no flow (of the intact path with xylem impairment). The
-! shortcut is not used with the nonstomatal limitation (l_som_nsl), which
-! can put the best Ci lower. The other open points are listed in
-! open_index_search for the full search.
-!-----------------------------------------------------------------------------
-SUBROUTINE fast_path()
-
-!---------------------------------------------------------------------
-! Negligible-hydraulic-cost fast path: HydraulicCost(ci) is
-! monotonically non-decreasing in ci (higher ci => more open stomata
-! => more transpiration => more negative leaf psi => lower xylem k),
-! so its worst case over [ccp, ca] is at the most water-demanding
-! candidate, ci closest to ca. If even *that* point's hydraulic cost
-! is negligible, it is negligible everywhere in range, so
-! profit(ci) = CarbonGain(ci) - (~0) is just CarbonGain, which keeps
-! rising with ci - the search would converge on this same near-ca
-! point anyway, just at O(som_n_sample) times the cost.
-! Skip it and use this point directly. Points that fail the check
-! (hydraulic cost not negligible, or even the near-ca point already
-! infeasible under water stress) fall through to the normal search
-! below, unaffected.
-!---------------------------------------------------------------------
-IF (l_som_skip_search_wellwatered) THEN
-  ci_lo(:) = ca(:) - MAX((ca(:) - MAX(ccp(:), 0.0)) * 0.001_real_jlslsm,       &
-                         1.0e-3_real_jlslsm)
-  ci_hi(:) = ca(:)
-
-  CALL stom_opt_mod_ci(                                                        &
-  ! IN
-      land_pts, pft, open_pts, open_index, pft_photo_model, veg_index,         &
-      1, ci_lo, ci_hi,                                                         &
-      rd, ca, psi_root_zone, acr, apar, oi, vcmax, kc, ko, ccp, pstar,         &
-      km, dq, je, t_leaf, je_ratio, fapar_lf, ipar, kmax, kcrit,               &
-      l_multilayer, r_bl, r_ca, g_oth,                                         &
-      kmax_ref, conductance_b, conductance_c,                                  &
-      psi_leaf_extreme, psi_root_extreme, l_xylem_impairment,                  &
-  ! OUT
-      ci_fast_path, al_fast_path, gl_fast_path, kl_fast_path, psi_fast_path,   &
-      el_fast_path, kl_hc_fast_path, psi_stem_sample = psi_stem_fast_path )
-END IF
-
-open_pts_search = 0
-DO j = 1, open_pts
-  l = veg_index(open_index(j))
-  l_fastpath(j) = .FALSE.
-  IF (l_xylem_impairment) THEN
-    k0_fp(j) = kl_hc_max(l)
-  ELSE
-    k0_fp(j) = k_path_zero_flow(pft, l, kmax(l), psi_root_zone(l))
-  END IF
-
-  ! (Not with l_som_nsl: the limitation makes the optimum interior even
-  ! where the hydraulic cost is negligible.)
-  IF (l_som_skip_search_wellwatered .AND. .NOT. l_som_nsl .AND.                &
-      psi_fast_path(1,j) <= psi_root_zone(l) + TINY(psi_root_zone(l)) .AND.    &
-      kl_fast_path(1,j) > kcrit(l) .AND. (gl_max(l) <= 0.0 .OR.                &
-      gl_fast_path(1,j) <= gl_max(l))) THEN
-    hc_fast_path(j) = (k0_fp(j) - kl_hc_fast_path(1,j)) / MAX(k0_fp(j) -       &
-                          kcrit(l), TINY(1.0_real_jlslsm))
-    l_fastpath(j) = hc_fast_path(j) < som_hc_negligible_tol
-  END IF
-
-  IF (l_fastpath(j)) THEN
-    ci(l) = MAX(0.0, ci_fast_path(1,j))
-    al(l) = MAX(-rd(l), al_fast_path(1,j))
-    gl(l) = MAX(0.0, gl_fast_path(1,j))
-
-    ! gl = 0 means closed: al = -rd, as in set_closed.
-    IF (gl(l) <= 0.0) al(l) = -rd(l)
-    psi_leaf(l) = psi_fast_path(1,j)
-    el(l) = el_fast_path(1,j)
-    leaf_k(l) = kl_fast_path(1,j)
-
-    ! The stem water potential of the sample, as the searches set it, so
-    ! the per-segment stem damage follows the stem, not the root zone.
-    IF (PRESENT(psi_stem)) psi_stem(l) = psi_stem_fast_path(1,j)
-
-    ! The near-ca sample is the max-A one, so A / max A = 1.
-    carbon_gain_out(l) = 1.0_real_jlslsm
-    hydraulic_cost_out(l) = hc_fast_path(j)
-  ELSE
-    open_pts_search = open_pts_search + 1
-
-    ! open_index_search holds positions in veg_index, as open_index does.
-    open_index_search(open_pts_search) = open_index(j)
-  END IF
-END DO
-
-END SUBROUTINE fast_path
 
 !-----------------------------------------------------------------------------
 ! Choose the stomatal opening by profit max on an even grid of som_n_sample Ci
@@ -1565,8 +1417,8 @@ al = wl - rd
 END FUNCTION leaf_net_photo
 
 !-----------------------------------------------------------------------------
-! Work out the leaf states on an even grid of Ci, which the grid searches and
-! the fast path then choose from. At each open point n_sample values of Ci are
+! Work out the leaf states on an even grid of Ci, which the grid searches
+! then choose from. At each open point n_sample values of Ci are
 ! spaced evenly from ci_lo up to, but not including, ci_hi, so the top sample
 ! stays below ca when ci_hi = ca (where gl would be infinite). For each sample
 ! it returns net photosynthesis A, the stomatal conductance gl that supplies

@@ -134,10 +134,11 @@ LOGICAL :: l_cold
     ! The cold (or TRIFFID drought) leaf drop acted this call.
 LOGICAL :: l_fall
     ! One-way senescence (vcmax_ontogeny = 1): the committed leaf fall
-    ! acted this call (MDK, 08/12/26).
+    ! acted this call.
+    ! MDK, 08/12/26
 LOGICAL :: l_sen_fall
-    ! One-way senescence: the PFT is committed and not yet dormant
-    ! (MDK, 08/12/26).
+    ! One-way senescence: the PFT is committed and not yet dormant.
+    ! MDK, 08/12/26
 
 REAL(KIND=real_jlslsm) :: phen_old, dpay
     ! Phenological state before this call, and the part of the regrowth
@@ -380,7 +381,8 @@ DO j = 1,veg_pts
         phen_bb_day(l,n) >= 0.0) phen_dormant(l,n) = 1.0
 
     ! One-way senescence: the committed fall reaching the floor ends the
-    ! leaf season (MDK, 07/12/26).
+    ! leaf season.
+    ! MDK, 07/12/26
     IF (l_fall .AND. phen(l) <= 0.01 + 1.0e-6) phen_dormant(l,n) = 1.0
   END IF
 

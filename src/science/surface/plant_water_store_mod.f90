@@ -70,7 +70,24 @@ MODULE plant_water_store_mod
 ! W, C and the flow are carried between timesteps and written to the
 ! dump.
 !
-! MDK, 12/11/26
+! W and the stem conduits' water (store_w_xyl) are per unit area of the
+! PFT's tile, and the grid box holds frac times them. When TRIFFID changes
+! a PFT's fraction (store_frac_change):
+!
+!   - a tile that grows spreads its shortfall from full over the new area,
+!     which starts full: W_new = W * frac_old / frac_new;
+!   - a tile that shrinks keeps W, and the lost area's shortfall,
+!     (frac_old - frac_new) * |W|, is drawn from the soil;
+!   - the conduits' water per unit area is kept, so the new area's
+!     conduits are filled from the soil and the lost area's water goes
+!     back to the soil.
+!
+! These exchanges (store_q_frac) are taken from, or given to, the soil
+! layers with the PFT's root weights in sf_evap over the next timestep.
+! They are not written to the dump: a restart from a dump written on a
+! TRIFFID step drops them.
+!
+! MDK, 11/12/26
 
 USE um_types, ONLY: real_jlslsm
 USE water_constants_mod, ONLY: Water_kg_per_mol
@@ -81,7 +98,7 @@ PRIVATE
 PUBLIC :: store_w, store_q, store_c, store_w_shed, leak_e, store_q_gap,        &
           store_w_xyl, store_q_xyl,                                            &
           store_state_alloc, store_unset, store_return, store_wt_root,         &
-          store_w_soil, store_w_root_avail
+          store_w_soil, store_w_root_avail, store_q_frac, store_frac_change
 
 ! Value of the store's water not yet set (the water is <= 0) (mol m-2).
 REAL(KIND=real_jlslsm), PARAMETER :: store_unset = 1.0
@@ -130,6 +147,12 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: store_w_xyl(:,:)
 ! store's refill; what the soil cannot give is taken from the store
 ! (store_return). Set each timestep by sf_stom and not carried over.
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: store_q_xyl(:,:)
+
+! Water exchanged with the soil because TRIFFID changed the PFT's fraction
+! (kg H2O m-2 of the grid box s-1; > 0 drawn from the soil, < 0 given to
+! it), set by store_frac_change and taken from the soil by sf_evap over the
+! next timestep, which then sets it back to 0.
+REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: store_q_frac(:,:)
 
 ! Water deficit carried away by shed tissue this timestep (kg H2O m-2
 ! ground, >= 0): the store's water rises by this with no flow, as C falls
@@ -205,7 +228,8 @@ IF (.NOT. ALLOCATED(store_w)) THEN
   ALLOCATE(store_w(n_land_pts, npft), store_q(n_land_pts, npft),               &
            store_c(n_land_pts, npft), store_w_shed(n_land_pts, npft),          &
            leak_e(n_land_pts, npft), store_q_gap(n_land_pts, npft),            &
-           store_w_xyl(n_land_pts, npft), store_q_xyl(n_land_pts, npft))
+           store_w_xyl(n_land_pts, npft), store_q_xyl(n_land_pts, npft),     &
+           store_q_frac(n_land_pts, npft))
   store_w(:,:)      = store_unset
   store_q(:,:)      = 0.0
   store_c(:,:)      = 0.0
@@ -214,6 +238,7 @@ IF (.NOT. ALLOCATED(store_w)) THEN
   store_q_gap(:,:)  = 0.0
   store_w_xyl(:,:)  = -1.0
   store_q_xyl(:,:)  = 0.0
+  store_q_frac(:,:) = 0.0
 END IF
 
 IF (.NOT. ALLOCATED(store_wt_root)) THEN
@@ -284,5 +309,65 @@ store_w(l,ft) = MIN(store_w(l,ft) + dw, 0.0)
 store_q(l,ft) = store_q(l,ft) - dq
 
 END SUBROUTINE store_return
+
+! ---------------------------------------------------------------------
+! Keep the plant's water in balance when TRIFFID changes the PFTs'
+! fractions (see the module header): rescale the store's shortfall of a
+! tile that grows, and set the water exchanged with the soil, store_q_frac
+! (kg m-2 s-1 of the grid box, > 0 drawn from the soil), for a tile that
+! shrinks and for the conduits' water, for PFTs 1 to n_pft (TRIFFID's
+! natural PFTs). dt is the timestep over which sf_evap takes the exchange
+! (s).
+! ---------------------------------------------------------------------
+SUBROUTINE store_frac_change( n_land_pts, n_pft, frac_old, frac_new, dt )
+
+! Number of land points.
+INTEGER, INTENT(IN) :: n_land_pts
+
+! Number of PFTs whose fractions TRIFFID sets.
+INTEGER, INTENT(IN) :: n_pft
+
+! Fractions of the PFTs before and after TRIFFID.
+REAL(KIND=real_jlslsm), INTENT(IN) :: frac_old(n_land_pts,n_pft)
+REAL(KIND=real_jlslsm), INTENT(IN) :: frac_new(n_land_pts,n_pft)
+
+! Timestep (s).
+REAL(KIND=real_jlslsm), INTENT(IN) :: dt
+
+REAL(KIND=real_jlslsm) :: df
+REAL(KIND=real_jlslsm) :: q
+
+INTEGER :: l, n
+
+IF ( .NOT. ALLOCATED(store_w) ) RETURN
+
+DO n = 1, n_pft
+  DO l = 1, n_land_pts
+    df = frac_new(l,n) - frac_old(l,n)
+    store_q_frac(l,n) = 0.0
+    IF ( df == 0.0 ) CYCLE
+
+    q = 0.0
+
+    ! The store's shortfall (store_w <= 0; > 0 is not set yet).
+    IF ( store_w(l,n) <= 0.0 ) THEN
+      IF ( df > 0.0 ) THEN
+        ! The new area starts full.
+        store_w(l,n) = store_w(l,n) * frac_old(l,n) / frac_new(l,n)
+      ELSE
+        ! The lost area's shortfall is drawn from the soil.
+        q = q + df * store_w(l,n) * Water_kg_per_mol / dt
+      END IF
+    END IF
+
+    ! The conduits' water (< 0 is not set yet): the new area's conduits
+    ! are filled from the soil, the lost area's water goes back to it.
+    IF ( store_w_xyl(l,n) >= 0.0 ) q = q + df * store_w_xyl(l,n) / dt
+
+    store_q_frac(l,n) = q
+  END DO
+END DO
+
+END SUBROUTINE store_frac_change
 
 END MODULE plant_water_store_mod

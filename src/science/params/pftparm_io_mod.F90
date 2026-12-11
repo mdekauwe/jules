@@ -57,7 +57,8 @@ INTEGER ::                                                                     &
   pft_xylem_impairment_model_io(npft_max) = imdi,                              & ! JBaguley
   ximpair_psi_driver_io(npft_max) = imdi,                                      &
   ximpair_reset_mmdd_io(npft_max) = imdi,                                      &
-  ! Vcmax dynamics during ontogeny for the PFT: 1 on, 0 off (MDK, 08/12/26).
+  ! Vcmax dynamics during ontogeny for the PFT: 1 on, 0 off.
+  ! MDK, 08/12/26
   vcmax_ont_pft_io(npft_max) = imdi,                                           &
   seg_root_vc_io(npft_max) = 0
       ! Root segment vulnerability curve (l_som_plant_segments):
@@ -1327,6 +1328,9 @@ USE jules_vegetation_mod, ONLY: l_som_plant_segments, l_som_nsl,              &
 USE jules_vegetation_mod, ONLY: l_nsc_sapwood_pool   ! MDK, 29/10/26
 USE jules_vegetation_mod, ONLY: l_nsc_sink_feedback   ! MDK, 31/10/26
 USE jules_vegetation_mod, ONLY: l_nsc_ring_earlywood   ! MDK, 17/11/26
+USE jules_vegetation_mod, ONLY: SOX_conductance, som_psi_solver,              &
+                                psi_solver_lut   ! MDK, 11/12/26
+USE jules_soil_mod, ONLY: l_tile_soil   ! MDK, 11/12/26
 USE jules_vegetation_mod, ONLY: l_nsc_sapwood_rings, nsc_n_ring
                                 ! MDK, 31/10/26
 USE jules_vegetation_mod, ONLY: l_nsc_pipe_target   ! MDK, 04/11/26
@@ -1633,6 +1637,26 @@ sug_yg(:)       = sug_yg_io(1:npft)
 ! stomatal optimisation model JBaguley
 leaf_crit(:)    = leaf_crit_io(1:npft)
 pft_conductance_model(:) = pft_conductance_model_io(1:npft)
+! The SOX curve needs the lookup-table solver: its series for the supply
+! function (SOX_2F1_multiple_cf) loses a few per cent of E near kcrit. Points
+! whose curve differs from the PFT's still use the series.
+! MDK, 11/12/26
+IF ( leaf_flux_mod == leaf_flux_stom_opt .AND.                                 &
+     ANY(pft_conductance_model(:) == SOX_conductance) .AND.                    &
+     som_psi_solver /= psi_solver_lut ) THEN
+  errcode = 101
+  CALL ereport(RoutineName, errcode,                                           &
+               'pft_conductance_model_io = 2 (SOX) needs som_psi_solver = 3.')
+END IF
+! The store's flow is taken from the soil layers by the root weights only
+! without soil tiling (sf_evap).
+! MDK, 11/12/26
+IF ( l_som_capacitance_on .AND. l_tile_soil ) THEN
+  errcode = 101
+  CALL ereport(RoutineName, errcode,                                           &
+               'Plant capacitance (l_som_capacitance or ' //                   &
+               'som_cuticular_leak > 0) does not work with l_tile_soil.')
+END IF
 ! Impairment is off (pftparm_alloc default 0) unless given in the namelist.
 WHERE (pft_xylem_impairment_model_io(1:npft) /= imdi)                          &
   pft_xylem_impairment_model(:) = pft_xylem_impairment_model_io(1:npft)
@@ -2492,10 +2516,11 @@ DO i = 1, npft
   ! neither the plant capacitance nor the cuticular loss, whose store follows
   ! the capped curve.
   !
-  ! MDK, 21/11/26
+  ! MDK, 11/12/26
   IF ( pft_xylem_impairment_model(i) == xylem_impairment_kmax ) THEN
     IF ( ANY( ABS( [ ximpair_leaf_weight(i), ximpair_new_kmax_weight(i),      &
-                     ximpair_threshold(i) ] - rmdi ) < EPSILON(1.0) ) ) THEN
+                     ximpair_threshold_fraction_io(i) ] - rmdi )               &
+              < EPSILON(1.0) ) ) THEN
       errcode = 101
       CALL ereport(RoutineName, errcode,                                       &
                    'pft_xylem_impairment_model = 1 (kmax) needs ' //           &
