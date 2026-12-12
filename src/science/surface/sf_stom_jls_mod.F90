@@ -2574,8 +2574,10 @@ CASE ( 5, 6 )
 
         ! The plant capacitance store, multilayer: the store's flow out the
         ! first pass sees (last step's), the soil supply cap with it, and
-        ! the canopy's path for its balance (as the big leaf; no
-        ! kplant_model = 1 here).
+        ! the canopy's path for its balance (as the big leaf, with the
+        ! factor kplant_scale of kplant_model = 1 and the sapwood area).
+        !
+        ! MDK, 12/12/26
         e_sup_use(:) = e_supply(:)
         IF ( l_cap_store ) THEN
           ! (It needs at least 2 passes: iter and leaf_temp_iter are both
@@ -2588,6 +2590,13 @@ CASE ( 5, 6 )
             kmax_ref_store(l) = kmax_pft(ft) * lai(l)
             kmax_store(l)     = kmax_ref_store(l) * kfrac_imp_ml(l)
             kcrit_store(l)    = kcrit_of_path(ft, kmax_ref_store(l))
+
+            IF ( l_kscale ) THEN
+              kmax_ref_store(l) = kmax_ref_store(l) * kplant_scale(l)
+              kmax_store(l)     = kmax_store(l)     * kplant_scale(l)
+              kcrit_store(l)    = kcrit_store(l)    * kplant_scale(l)
+            END IF
+
           END DO
           CALL store_cpl_supply()
           IF ( ALLOCATED(el_sun_lyr) ) DEALLOCATE( el_sun_lyr, el_shd_lyr )
@@ -2705,6 +2714,21 @@ CASE ( 5, 6 )
 
             END DO
         !$OMP END PARALLEL DO
+
+            ! kplant_model = 1 (root and stem per unit ground area) and the
+            ! sapwood area (l_nsc_k_sapwood): the whole plant's factor
+            ! kplant_scale on each layer's intact path and kcrit, as on the
+            ! two-leaf classes' paths. One factor for every layer, so the
+            ! layers' shares and the damage fraction are unchanged.
+            !
+            ! MDK, 12/12/26
+            IF ( l_kscale ) THEN
+              DO m = 1,veg_pts
+                l = veg_index(m)
+                kmax_leaf_lyr(l)  = kmax_leaf_lyr(l)  * kplant_scale(l)
+                kcrit_leaf_lyr(l) = kcrit_leaf_lyr(l) * kplant_scale(l)
+              END DO
+            END IF
 
             ! This layer's impaired path.
             DO m = 1,veg_pts

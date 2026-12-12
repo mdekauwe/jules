@@ -2443,17 +2443,6 @@ IF ( l_som_plant_segments .AND. ( leaf_flux_mod /= leaf_flux_stom_opt .OR.     &
                '9 to 11, ' //                                                  &
                'som_psi_solver=2 or 3 and can_rad_mod=1, 5, 6 or 7')
 END IF
-! kplant_model 1 (root and stem per unit ground area) is not set up for the
-! multilayer canopy, whose leaves' paths are per unit leaf area.
-!
-! MDK, 23/10/26
-IF ( kplant_model == kplant_model_ground .AND.                                 &
-     ( can_rad_mod == 5 .OR. can_rad_mod == 6 ) ) THEN
-  errcode = 101
-  CALL ereport("check_jules_vegetation", errcode,                              &
-               'kplant_model=1 is not available with can_rad_mod=5 or 6')
-END IF
-
 ! kplant_model 1 needs the segments (which imply the profit-max path and
 ! not can_rad_mod 4, checked above).
 !
@@ -2904,11 +2893,6 @@ IF ( l_nsc_pipe_target .AND. .NOT. l_nsc_sapwood_pool ) THEN
                '(l_ximpair_rec_nsc=T) and the sapwood pool '               //  &
                '(l_nsc_sapwood_pool=T)')
 END IF
-! The conductance from the sapwood area needs the pipe-model target, and
-! the profit-max plant paths that kplant_model 1 scales (not the
-! multilayer canopy).
-!
-! MDK, 31/10/26
 ! Stem N from the sapwood pool: needs the pool and the trait physiology.
 !
 ! MDK, 04/11/26
@@ -2919,19 +2903,21 @@ IF ( l_nsc_sapwood_n .AND.                                                     &
                'l_nsc_sapwood_n needs l_nsc_sapwood_pool=T and '           //  &
                'l_trait_phys=T')
 END IF
+
+! The conductance from the sapwood area needs the pipe-model target, and
+! the profit-max plant paths that kplant_model 1 scales.
+!
+! MDK, 12/12/26
 IF ( l_nsc_k_sapwood .AND. .NOT. l_nsc_pipe_target ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
                'l_nsc_k_sapwood needs the pipe-model target '              //  &
                '(l_nsc_pipe_target=T)')
 END IF
-IF ( l_nsc_k_sapwood .AND.                                                     &
-     ( leaf_flux_mod /= leaf_flux_stom_opt .OR. can_rad_mod == 5 .OR.          &
-       can_rad_mod == 6 ) ) THEN
+IF ( l_nsc_k_sapwood .AND. leaf_flux_mod /= leaf_flux_stom_opt ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
-               'l_nsc_k_sapwood needs the stomatal optimisation, not '     //  &
-               'can_rad_mod=5 or 6')
+               'l_nsc_k_sapwood needs the stomatal optimisation')
 END IF
 ! The heartwood rule and the response to damage: valid values, and what
 ! the Trugman response needs.
