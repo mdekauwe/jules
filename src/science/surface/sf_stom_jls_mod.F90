@@ -132,7 +132,7 @@ USE jules_vegetation_mod, ONLY:                                                &
     l_scale_resp_pm, photo_acclim_model, photo_model, stomata_model, l_sugar,  &
     som_gl_max, l_som_supply_limit,                                            &
     l_som_cuticular_loss, l_som_gravity, l_red,                                &
-    l_som_cuticular_day_only, l_som_shared_stem, l_som_shared_gain,            &
+    l_som_cuticular_day_only, l_som_shared_stem,                               &
     l_som_coupled_e, l_som_capacitance_on,                                     &
     l_som_vcmax_psi, kplant_model, kplant_model_ground,                        &
     l_nsc_sink_feedback,                                                       &
@@ -6619,7 +6619,7 @@ REAL(KIND=real_jlslsm), INTENT(IN) :: e_o_c(land_pts)
 REAL(KIND=real_jlslsm), INTENT(IN) :: a_o_c(land_pts)
                             ! The shared root and stem: the other class's A
                             ! at its hydraulic edge (mol CO2 m-2 ground s-1),
-                            ! for the whole-plant gain (l_som_shared_gain).
+                            ! for the whole-plant gain.
 REAL(KIND=real_jlslsm), INTENT(IN OUT) :: amax_c(land_pts)
                             ! The shared root and stem: this class's A at its
                             ! hydraulic edge from this search (0 where it was
@@ -6702,7 +6702,7 @@ IF ( l_som_shared_stem ) THEN
     kcrit_pl(l) = kcrit_c(l) / MAX(share_sup(l), TINY(1.0_real_jlslsm))
   END DO
   CALL set_shared_stem( land_pts, veg_pts, veg_index, share_sup, e_o_c,        &
-                        kcrit_pl, a_o_c, l_som_shared_gain, an_o_c, lai_o_c )
+                        kcrit_pl, a_o_c, an_o_c, lai_o_c )
   DO m = 1,veg_pts
     l = veg_index(m)
     IF ( k_own(l) > TINY(1.0_real_jlslsm) )                                    &

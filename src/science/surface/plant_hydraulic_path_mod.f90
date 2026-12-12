@@ -130,10 +130,8 @@ LOGICAL, PUBLIC :: l_store_q_path = .FALSE.
 !   shared_kcrit_plant  : kcrit of the whole plant (kcrit_of_path of its
 !                    intact conductance), in the units of the class's kmax,
 !                    for the cost.
-! The gain of a class may also be on the whole plant's basis
-! (l_som_shared_gain): A over the sum of both classes' A at their
-! hydraulic edges.
-!   l_shared_gain_path : .TRUE. for that gain.
+! The gain of a class is on the whole plant's basis too: A over the sum
+! of both classes' A at their hydraulic edges.
 !   shared_amax_other  : the other class's A at its hydraulic edge (as
 !                    max_al in stom_opt_bounded_search), held fixed.
 !   shared_amax_self   : this class's, set by the search (0 where it does
@@ -153,7 +151,6 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, PUBLIC :: shared_k_fac(:),                &
                                                shared_lai_other(:)
 LOGICAL, PUBLIC :: l_shared_stem_path = .FALSE.
 LOGICAL, PUBLIC :: l_shared_whole_path = .FALSE.
-LOGICAL, PUBLIC :: l_shared_gain_path = .FALSE.
 
 ! The whole-plant solve differs from the class's solve of the same E only
 ! in the leaf segment, so with one sample at one point the class's solve
@@ -404,17 +401,15 @@ END FUNCTION grav_node_drop
 ! shared root and stem carry as well. kcrit_plant is the whole plant's
 ! critical conductance (in the units of this group's kmax), amax_other is
 ! the other group's photosynthesis at the largest transpiration its
-! hydraulics allow, and l_gain measures the gain on the whole plant
-! (l_som_shared_gain). an_other and lai_other are the other group's net
-! photosynthesis and leaf area, for the whole-plant cost of CMax, CGain,
-! SOX_opt and ProfitMax2. A leaf group with no share keeps its own root and
-! stem.
+! hydraulics allow, for the gain on the whole plant. an_other and
+! lai_other are the other group's net photosynthesis and leaf area, for
+! the whole-plant cost of CMax, CGain, SOX_opt and ProfitMax2. A leaf
+! group with no share keeps its own root and stem.
 !
-! MDK, 15/11/26
+! MDK, 12/12/26
 ! *****************************************************************************
 SUBROUTINE set_shared_stem( land_pts, veg_pts, veg_index, share, e_other,      &
-                            kcrit_plant, amax_other, l_gain, an_other,         &
-                            lai_other )
+                            kcrit_plant, amax_other, an_other, lai_other )
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -425,7 +420,6 @@ INTEGER, INTENT(IN) :: land_pts, veg_pts, veg_index(land_pts)
 REAL(KIND=real_jlslsm), INTENT(IN) :: share(land_pts), e_other(land_pts),     &
                                       kcrit_plant(land_pts),                   &
                                       amax_other(land_pts)
-LOGICAL, INTENT(IN) :: l_gain
 REAL(KIND=real_jlslsm), INTENT(IN) :: an_other(land_pts), lai_other(land_pts)
 
 INTEGER :: l, m
@@ -467,7 +461,6 @@ END DO
 l_shared_stem_path  = .TRUE.
 l_shared_whole_path = .FALSE.
 l_rootstem_cache    = .FALSE.
-l_shared_gain_path  = l_gain
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
 
@@ -478,7 +471,7 @@ END SUBROUTINE set_shared_stem
 ! call that shared them has finished, and drop the stem state kept
 ! between solves (l_rootstem_cache).
 !
-! MDK, 12/11/26
+! MDK, 12/12/26
 ! *****************************************************************************
 SUBROUTINE clear_shared_stem()
 
@@ -486,7 +479,6 @@ IMPLICIT NONE
 
 l_shared_stem_path  = .FALSE.
 l_shared_whole_path = .FALSE.
-l_shared_gain_path  = .FALSE.
 l_rootstem_cache    = .FALSE.
 
 END SUBROUTINE clear_shared_stem

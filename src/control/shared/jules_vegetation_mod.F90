@@ -632,10 +632,13 @@ LOGICAL ::                                                                     &
       ! The hydraulic cost of either class is the whole plant's (shared
       ! root and stem, both classes' leaves together) at the whole
       ! canopy's flow, so the passes seek the joint optimum of the two
-      ! classes. Needs l_som_plant_segments, som_psi_solver = 2 or 3 and
-      ! som_ci_search = 2.
+      ! classes. The carbon gain of either class is on the whole plant's
+      ! basis too, A over the sum of both classes' A at their hydraulic edges
+      ! (the other class's from its last search), so a unit of water earns
+      ! the same in either class. Needs l_som_plant_segments,
+      ! som_psi_solver = 2 or 3 and som_ci_search = 2.
       !
-      ! MDK, 30/10/26
+      ! MDK, 12/12/26
 
 LOGICAL ::                                                                     &
   l_som_closed_refix = .TRUE.
@@ -718,13 +721,12 @@ REAL(KIND=real_jlslsm) ::                                                      &
       ! MDK, 15/11/26
 
 LOGICAL ::                                                                     &
-  l_som_shared_gain = .FALSE.
-      ! With l_som_shared_stem: when .TRUE., the carbon gain of either
-      ! class is on the whole plant's basis, A over the sum of both
-      ! classes' A at their hydraulic edges (the other class's from its
-      ! last search). .FALSE.: each class's gain over its own.
+  l_som_shared_gain = .TRUE.
+      ! Retired: read so that namelists that set it still run. The
+      ! whole-plant gain is part of l_som_shared_stem; .FALSE. is ignored
+      ! with a warning.
       !
-      ! MDK, 30/10/26
+      ! MDK, 12/12/26
 
 LOGICAL ::                                                                     &
   l_som_capacitance = .FALSE.
@@ -2540,10 +2542,17 @@ IF ( l_som_shared_stem .AND.                                                   &
                'or 3, ' //                                                     &
                'som_ci_search = 2')
 END IF
-IF ( l_som_shared_gain .AND. .NOT. l_som_shared_stem ) THEN
-  errcode = 101
+
+! The retired l_som_shared_gain: the whole-plant gain comes with
+! l_som_shared_stem.
+!
+! MDK, 12/12/26
+IF ( .NOT. l_som_shared_gain ) THEN
+  errcode = -101
   CALL ereport("check_jules_vegetation", errcode,                              &
-               'l_som_shared_gain requires l_som_shared_stem')
+               'l_som_shared_gain is retired and ignored: the whole-'  //      &
+               'plant gain is part of l_som_shared_stem')
+  l_som_shared_gain = .TRUE.
 END IF
 
 IF ( l_som_gravity .AND. leaf_flux_mod /= leaf_flux_stom_opt ) THEN

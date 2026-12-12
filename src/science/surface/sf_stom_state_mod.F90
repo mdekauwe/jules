@@ -57,7 +57,7 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: cpl_state(:,:,:)
 ! starts from the same first guess as a continuous run.
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: shared_e_shd_prev(:,:)
 ! (land_pts, npft) The same for the shaded leaves' A at their hydraulic
-! edge (mol CO2 m-2 s-1), for the whole-plant gain (l_som_shared_gain).
+! edge (mol CO2 m-2 s-1), for the whole-plant gain.
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: shared_amax_shd_prev(:,:)
 ! (land_pts, npft) With the capacitance store coupled to the two-leaf
 ! search: the last timestep's stomatal transpiration of the sunlit and

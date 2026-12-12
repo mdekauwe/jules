@@ -2195,7 +2195,7 @@ END SUBROUTINE stom_opt_profit_max_select
 ! returned too (rd_g), so the gross photosynthesis A + Rd is that of the
 ! same leaf temperature.
 !
-! MDK, 15/11/26
+! MDK, 12/12/26
 !-----------------------------------------------------------------------------
 SUBROUTINE stom_opt_bounded_search(                                            &
 ! IN
@@ -2230,7 +2230,7 @@ USE plant_hydraulic_path_mod, ONLY: l_kscale
 USE plant_hydraulic_path_mod, ONLY: grav_node_drop
 USE plant_hydraulic_path_mod, ONLY: k_path_zero_flow, kplant_scale,            &
                                     l_store_q_path, l_shared_stem_path,        &
-                                    l_shared_whole_path, l_shared_gain_path,   &
+                                    l_shared_whole_path,                       &
                                     shared_kcrit_plant, shared_amax_other,     &
                                     shared_amax_self, shared_e_other,          &
                                     shared_an_other, shared_lai_other
@@ -2863,8 +2863,8 @@ CONTAINS
   ! along the supply curve up to failure (Sperry et al. 2017). If the gl
   ! cap set the edge, the hydraulic edge is found beyond it
   ! (hydraulic_edge). With the nonstomatal limitation, A_max is A without
-  ! the limitation. With the shared root and stem and the whole-plant gain
-  ! (l_shared_gain_path), the other group of leaves' A_max is added.
+  ! the limitation. With the shared root and stem, the other group of
+  ! leaves' A_max is added (the whole-plant gain).
   ! ProfitMax2 also needs E_crit (find_e_crit). l_shut is .TRUE. when
   ! A_max <= 0: opening gains no carbon, so the point is closed.
   !---------------------------------------------------------------------------
@@ -2911,14 +2911,16 @@ CONTAINS
     max_al = MAX(max_al, rd(l))
 
   ! The shared root and stem: this class's A at its edge for the other
-  ! class's search, and with the whole-plant gain (l_shared_gain_path)
-  ! the normalisation by both classes' A at their edges,
+  ! class's search, and the whole-plant gain, normalised by both classes'
+  ! A at their edges,
   !
   !   gain = A / (max_al + max_al_o),
   !
   ! max_al_o the other class's, held fixed.
-  IF ( l_shared_stem_path ) shared_amax_self(l) = max_al
-  IF ( l_shared_gain_path ) max_al = max_al + shared_amax_other(l)
+  IF ( l_shared_stem_path ) THEN
+    shared_amax_self(l) = max_al
+    max_al = max_al + shared_amax_other(l)
+  END IF
 
   ! ProfitMax2: E_crit of the point (needs the edge state e_*; overwrites
   ! the *_u evaluation state, which is not used again before eval_ci).
