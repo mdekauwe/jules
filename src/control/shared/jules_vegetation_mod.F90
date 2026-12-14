@@ -1384,20 +1384,6 @@ LOGICAL ::                                                                     &
       !
       ! MDK, 24/10/26
 REAL(KIND=real_jlslsm) ::                                                      &
-  som_light_k = 0.0
-      ! Light response on top of the stomatal optimisation (W m-2 of
-      ! incident PAR at the canopy top; <= 0 off). The optimum's stomatal
-      ! conductance is scaled by
-      !
-      !   f = MIN(1, I / (I + k) * (I_ref + k) / I_ref),   I_ref = 500 W m-2
-      !
-      ! (the form of Stewart 1988, on PAR, about half the shortwave), and A,
-      ! E and leaf psi are worked out again at the lower conductance.
-      ! Bounded search only.
-      !
-      ! MDK, 07/11/26
-
-REAL(KIND=real_jlslsm) ::                                                      &
   som_gl_max = 0.02
       ! Maximum leaf stomatal conductance for H2O (m/s, per unit leaf area)
       ! allowed by the stomatal optimisation; Ci samples whose gl exceeds it
@@ -1625,7 +1611,7 @@ NAMELIST  / jules_vegetation/                                                  &
     l_som_capacitance,                                                         &
     l_som_gravity,                                                             &
     l_som_rhizo_mfp,                                                           &
-    som_gl_max, light_curvature_fvcb, ximpair_frozen_frac, som_light_k,        &
+    som_gl_max, light_curvature_fvcb, ximpair_frozen_frac,                     &
     som_psi_aprox_method, som_profit_model, som_psi_solver, som_ci_search,     &
     discrimination_model,                                                      &
     frac_min, frac_seed, pow, l_landuse, l_leaf_n_resp_fix, l_stem_resp_fix,   &
@@ -1955,15 +1941,6 @@ CASE DEFAULT
   CALL ereport("check_jules_vegetation", errcode,                              &
      'som_psi_solver should be Newton-Raphson (2) or lookup table (3)')
 END SELECT
-
-! The light response is coded for the bounded search.
-!
-! MDK, 07/11/26
-IF ( som_light_k > 0.0 .AND. som_ci_search /= som_ci_bounded ) THEN
-  errcode = 101
-  CALL ereport("check_jules_vegetation", errcode,                              &
-               'som_light_k > 0 needs som_ci_search = 2')
-END IF
 
 ! Check that the som_ci_search is suitable.
 SELECT CASE( som_ci_search )
@@ -3342,8 +3319,6 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 
 WRITE(lineBuffer,*) ' som_gl_max = ', som_gl_max
 CALL jules_print('jules_vegetation_mod',lineBuffer)
-WRITE(lineBuffer,*) ' som_light_k = ', som_light_k
-CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' ximpair_frozen_frac = ', ximpair_frozen_frac
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3485,8 +3460,8 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 INTEGER, PARAMETER :: no_of_types = 3
 INTEGER, PARAMETER :: n_int = 31
                                   ! The INTEGER items of my_namelist.
-INTEGER, PARAMETER :: n_real = 29 + (n_photo_coef * 5)
-                                  ! The REAL items: 29 scalars and the five
+INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
+                                  ! The REAL items: 28 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
 INTEGER, PARAMETER :: n_log = 69 + npft_max
                                   ! The LOGICAL items: 69 scalars and
@@ -3549,7 +3524,6 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: vcmax_ont_an_ref   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: stanton_leaf
   REAL(KIND=real_jlslsm) :: som_gl_max
-  REAL(KIND=real_jlslsm) :: som_light_k   ! MDK, 07/11/26
   REAL(KIND=real_jlslsm) :: ximpair_frozen_frac   ! MDK, 06/11/26
   REAL(KIND=real_jlslsm) :: light_curvature_fvcb
   REAL(KIND=real_jlslsm) :: rd_heskel_b   ! MDK, 15/11/26
@@ -3692,7 +3666,6 @@ IF (mype == 0) THEN
   my_nml % vcmax_ont_an_ref  = vcmax_ont_an_ref
   my_nml % stanton_leaf    = stanton_leaf
   my_nml % som_gl_max = som_gl_max
-  my_nml % som_light_k = som_light_k
   my_nml % ximpair_frozen_frac = ximpair_frozen_frac
   my_nml % light_curvature_fvcb = light_curvature_fvcb
   my_nml % rd_heskel_b = rd_heskel_b
@@ -3833,7 +3806,6 @@ IF (mype /= 0) THEN
   vcmax_ont_an_ref  = my_nml % vcmax_ont_an_ref
   stanton_leaf    = my_nml % stanton_leaf
   som_gl_max = my_nml % som_gl_max
-  som_light_k = my_nml % som_light_k
   ximpair_frozen_frac = my_nml % ximpair_frozen_frac
   light_curvature_fvcb = my_nml % light_curvature_fvcb
   rd_heskel_b = my_nml % rd_heskel_b
