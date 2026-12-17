@@ -47,20 +47,6 @@
 ! at 0.01 or more, the same floor as phenol's leaf drop, so the canopy
 ! never falls to zero and can always regrow.
 !
-! Changes from gce d7805aa that change the answers of existing runs (all
-! other runs are unchanged):
-!
-!   - l_phen_psi: the predawn value is the root-zone psi at the day's last
-!     step (was the daily mean), frozen days change neither count, and the
-!     store pays only to regrow the leaves this cap shed (was all regrowth
-!     while l_phen_psi was on).
-!   - nsc_damage_response = 1 with budburst (phen_bb_on): a canopy shed to
-!     the 0.01 floor by the damage cap no longer goes dormant; only the
-!     cold (or TRIFFID drought) leaf drop does that.
-!   - l_ximpair_leaf_loss and ximpair_leaf_sens are retired (the Trugman
-!     response replaces them); old namelists still read, but
-!     l_ximpair_leaf_loss = .TRUE. stops the run.
-!
 ! References
 !
 !   Arnold, P. A. et al. (2025) A framework for modelling thermal load
