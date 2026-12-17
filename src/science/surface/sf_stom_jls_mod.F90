@@ -5024,7 +5024,7 @@ IF ( l_cap_store ) THEN
   !     soil over the step (store_q_xyl, which sf_evap takes from the soil
   !     with the store's refill).
   !
-  ! MDK, 12/11/26
+  ! MDK, 17/12/26
   IF ( l_ximpair_cav_water .AND. ALLOCATED(ximpair_lock) .AND.                 &
        ALLOCATED(nsc_sapwood) ) THEN
     ! The water drawn for new xylem is this step's only.
@@ -5074,9 +5074,11 @@ IF ( l_cap_store ) THEN
         IF ( w_xyl_excess > 0.0 ) THEN
           ! Embolism: the water goes to the store, at most up to full
           ! (store_w = 0); the rest stays in the conduits' water and goes
-          ! when the store has room.
+          ! when the store has room. The MIN keeps rounding from leaving a
+          ! full store above 0, which marks a store not yet set.
           w_to_store = MIN(w_xyl_excess, -store_w(l,ft) * Water_kg_per_mol)
-          store_w(l,ft) = store_w(l,ft) + w_to_store / Water_kg_per_mol
+          store_w(l,ft) = MIN(store_w(l,ft) + w_to_store / Water_kg_per_mol,   &
+                              0.0)
           store_w_xyl(l,ft) = store_w_xyl(l,ft) - w_to_store
         ELSE
           ! New xylem starts with its conduits full: that water is drawn
