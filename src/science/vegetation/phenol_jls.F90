@@ -37,7 +37,7 @@ USE triffid_nsc_mod, ONLY: nsc_earlywood_loan                  ! MDK, 17/11/26
 USE xylem_impairment_memory_mod, ONLY: ximpair_ring_earlywood_on   ! MDK, 17/11/26
 USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_lai_sap_cap
 USE jules_vegetation_mod, ONLY: nsc_damage_response, nsc_damage_trugman,       &
-                                l_shed_regrow_flush
+                                l_shed_regrow_flush, l_shed_regrow_reserve
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, leaf_shed_caps, phen_shed_debt,     &
                          phen_regrow_c, leaf_shed_heat_fall,                   &
                          leaf_shed_season_end
@@ -118,7 +118,9 @@ INTEGER ::                                                                     &
   j,l       ! Loop counters
 
 REAL(KIND=real_jlslsm) ::                                                      &
-  dphen     ! Increment to phenological state.
+  dphen,                                                                       &
+            ! Increment to phenological state.
+  res_kept  ! Share of the store's reserve that regrowth leaves.
 
 REAL(KIND=real_jlslsm) ::                                                      &
   leafc_b, c_max_l, c_free
@@ -299,7 +301,11 @@ DO j = 1,veg_pts
     ! regrowth of mild winter spells, or for the spring canopy after the
     ! cold leaf drop, would drain the store and collapse a deciduous canopy.
     !
-    ! MDK, 09/11/26
+    ! The regrowth leaves the store's reserve alone, or with
+    ! l_shed_regrow_reserve, while shed leaves are still owed, the share phen
+    ! of it.
+    !
+    ! MDK, 17/12/26
     l_pay = .FALSE.
     IF (is_set(nsc_flush_start_doy(n))) THEN
       doy = REAL(day_of_year(current_time%year, current_time%month,            &
@@ -328,7 +334,10 @@ DO j = 1,veg_pts
         IF (l_trait_phys) leafc_b = cmass * lma(n) * lai_bal(l)
         c_max_l = nsc_flush(n) * 2.0 * leafc_b
         IF (nsc_cmax(n) > 0.0) c_max_l = nsc_cmax(n)
-        c_free  = MAX(nsc_pft(l,n) - nsc_reserve_frac(n) * c_max_l             &
+        res_kept = 1.0
+        IF (l_shed_regrow_reserve .AND. phen_shed_debt(l,n) > 0.0)             &
+          res_kept = phen(l)
+        c_free  = MAX(nsc_pft(l,n) - res_kept * nsc_reserve_frac(n) * c_max_l  &
                       - nsc_regrow_acc(l,n), 0.0)
         ! With the earlywood loan the store's earlywood loan is not free
         ! for regrowth: the store step pays regrowth from the store less

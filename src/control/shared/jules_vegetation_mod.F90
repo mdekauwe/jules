@@ -1254,6 +1254,15 @@ LOGICAL ::                                                                     &
       ! For PFTs without the window it has no effect.
       !
       ! MDK, 09/11/26
+  l_shed_regrow_reserve = .FALSE.,                                             &
+      ! Leaves shed by the drought and heat caps (l_phen_psi, l_phen_fuse,
+      ! l_phen_heat) may also regrow from the store's reserve
+      ! (nsc_reserve_frac), the more so the barer the canopy: the regrowth
+      ! leaves the share phen of the reserve, with phen the canopy present
+      ! over the full canopy. Without it a canopy shed to a few leaves can
+      ! stay bare, as they earn too little carbon to refill the store.
+      !
+      ! MDK, 17/12/26
   l_nsc_wmax_norm = .FALSE.,                                                   &
       ! TRIFFID store with the turgor / cold limits: W_max (the running mean
       ! NPP) is divided by the running annual mean of the growth factor
@@ -1597,7 +1606,7 @@ NAMELIST  / jules_vegetation/                                                  &
     l_ximpair_seg_memory, l_ximpair_leaf_loss, l_ximpair_cav_water,            &
     l_ximpair_rec_nsc, l_triffid_nsc, l_ximpair_rec_leaf_turn, l_phen_psi,     &
     l_phen_fuse, l_phen_heat, l_shed_regrow_flush, leaf_shed_combine,          &
-    heat_phen_temp, l_heat_acclim,                                             &
+    heat_phen_temp, l_heat_acclim, l_shed_regrow_reserve,                      &
     l_ximpair_frozen_hold,                                                     &
     l_nsc_wmax_norm, l_trif_hydmort,                                           &
     l_nsc_sapwood_pool, l_nsc_ring_additive, l_nsc_sapwood_rings,              &
@@ -3290,6 +3299,8 @@ WRITE(lineBuffer,*) ' l_phen_fuse = ', l_phen_fuse
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_phen_heat = ', l_phen_heat
 CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' l_shed_regrow_reserve = ', l_shed_regrow_reserve
+CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_heat_acclim = ', l_heat_acclim
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_shed_regrow_flush = ', l_shed_regrow_flush
@@ -3485,7 +3496,7 @@ INTEGER, PARAMETER :: n_int = 31
 INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
                                   ! The REAL items: 28 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 70 + npft_max
+INTEGER, PARAMETER :: n_log = 71 + npft_max
                                   ! The LOGICAL items: 69 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
@@ -3585,6 +3596,7 @@ TYPE :: my_namelist
   LOGICAL :: l_phen_heat   ! MDK, 09/11/26
   LOGICAL :: l_shed_regrow_flush   ! MDK, 09/11/26
   LOGICAL :: l_heat_acclim   ! MDK, 17/12/26
+  LOGICAL :: l_shed_regrow_reserve   ! MDK, 17/12/26
   LOGICAL :: l_nsc_wmax_norm
   LOGICAL :: l_nsc_sapwood_pool   ! MDK, 29/10/26
   LOGICAL :: l_nsc_ring_additive   ! MDK, 29/10/26
@@ -3736,6 +3748,7 @@ IF (mype == 0) THEN
   my_nml % l_phen_heat = l_phen_heat
   my_nml % l_shed_regrow_flush = l_shed_regrow_flush
   my_nml % l_heat_acclim = l_heat_acclim
+  my_nml % l_shed_regrow_reserve = l_shed_regrow_reserve
   my_nml % l_nsc_wmax_norm = l_nsc_wmax_norm
   my_nml % l_nsc_sapwood_pool = l_nsc_sapwood_pool   ! MDK, 29/10/26
   my_nml % l_nsc_ring_additive = l_nsc_ring_additive   ! MDK, 29/10/26
@@ -3877,6 +3890,7 @@ IF (mype /= 0) THEN
   l_phen_heat = my_nml % l_phen_heat
   l_shed_regrow_flush = my_nml % l_shed_regrow_flush
   l_heat_acclim = my_nml % l_heat_acclim
+  l_shed_regrow_reserve = my_nml % l_shed_regrow_reserve
   l_nsc_wmax_norm = my_nml % l_nsc_wmax_norm
   l_nsc_sapwood_pool = my_nml % l_nsc_sapwood_pool   ! MDK, 29/10/26
   l_nsc_ring_additive = my_nml % l_nsc_ring_additive   ! MDK, 29/10/26

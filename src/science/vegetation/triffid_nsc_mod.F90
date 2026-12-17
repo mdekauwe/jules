@@ -25,7 +25,8 @@ MODULE triffid_nsc_mod
 !         carbon at the balanced LAI (enough for nsc_flush flushes of
 !         leaves and fine roots), or nsc_cmax if that is set;
 !   C_a   is the accessible store, C - nsc_reserve_frac * C_max. The reserve
-!         below it is never released for growth;
+!         below it is never released for growth (l_shed_regrow_reserve lets
+!         the regrowth of shed leaves use part of it);
 !   k_c   is nsc_kc (no units): the release is half of W_max when
 !         C_a = k_c * C_max;
 !   W_max is nsc_wmax_fac times the running mean of NPP (e-folding time
@@ -878,7 +879,7 @@ SUBROUTINE triffid_nsc_store( land_pts, trif_pts, trif_index, r_gamma,         &
 
 USE jules_surface_types_mod, ONLY: npft, nnpft
 USE pftparm, ONLY: is_set, nsc_in_flush_window, nsc_limits_on
-USE jules_vegetation_mod, ONLY: l_nsc_wmax_norm
+USE jules_vegetation_mod, ONLY: l_nsc_wmax_norm, l_shed_regrow_reserve
 USE datetime_utils_mod, ONLY: day_of_year, days_in_year
 USE time_info_mod, ONLY: l_360, l_leap
 USE pftparm, ONLY: g_leaf_0,                                                   &
@@ -1044,12 +1045,18 @@ DO n = n1,n2
     ! Leaf regrowth after shedding by drought or heat (leaf_shed_mod), or
     ! in the flush window, queued by phenol, paid first from the accessible
     ! store (phenol limited it to that), as part of the release: over a
-    ! shed-and-regrow cycle the store, not NPP, carries the cost.
+    ! shed-and-regrow cycle the store, not NPP, carries the cost. With
+    ! l_shed_regrow_reserve phenol has let it take part of the reserve too.
     !
-    ! MDK, 09/11/26
+    ! MDK, 17/12/26
     w_regrow = 0.0
     IF (nsc_regrow_acc(l,n) > 0.0) THEN
-      w_regrow = MIN(nsc_regrow_acc(l,n), MAX(nsc_pft(l,n) - c_res, 0.0))
+      IF (l_shed_regrow_reserve) THEN
+        w_regrow = MIN(nsc_regrow_acc(l,n), MAX(nsc_pft(l,n), 0.0))
+      ELSE
+        w_regrow = MIN(nsc_regrow_acc(l,n), MAX(nsc_pft(l,n) - c_res, 0.0))
+      END IF
+
       nsc_pft(l,n) = nsc_pft(l,n) - w_regrow
       w_regrow = w_regrow / dt
       nsc_regrow_acc(l,n) = 0.0
