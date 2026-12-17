@@ -39,7 +39,8 @@ USE pftparm, ONLY: pft_xylem_impairment_model, nsc_psi_turg_zero,              &
 
 USE jules_vegetation_mod, ONLY: l_trif_hydmort
   ! MDK, 25/10/26
-USE jules_vegetation_mod, ONLY: l_phen_fuse, l_phen_heat   ! MDK, 09/11/26
+USE jules_vegetation_mod, ONLY: l_phen_fuse, l_phen_heat, l_heat_acclim
+                                ! MDK, 17/12/26
 USE jules_vegetation_mod, ONLY: l_leaf_temp
 ! MDK, 08/12/26
 USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_off,           &
@@ -230,12 +231,13 @@ IF ( can_rad_mod == 1 .OR. can_rad_mod == 7 ) THEN
   CALL add_to_list( 'gs', nvars, identifiers )
 END IF
 
-! (Also for the GlobResp leaf respiration, leaf_resp_model 2.)
+! (Also for the GlobResp leaf respiration, leaf_resp_model 2, and the
+! acclimation of the leaf heat thresholds, l_heat_acclim.)
 !
-! MDK, 15/11/26
+! MDK, 17/12/26
 IF ( photo_acclim_model == photo_acclim .OR.                                   &
      photo_acclim_model == photo_adapt_acclim .OR.                             &
-     leaf_resp_model == leaf_resp_globresp ) THEN
+     leaf_resp_model == leaf_resp_globresp .OR. l_heat_acclim ) THEN
   CALL add_to_list( 't_growth_gb', nvars, identifiers )
 END IF
 
@@ -535,17 +537,20 @@ IF ( l_phen_psi ) THEN
   CALL add_to_list( 'nsc_regrow_acc', nvars, identifiers )
 END IF
 ! Leaves as hydraulic fuses: the allowed share, the rise count and the
-! day's water status so far. Heat: the damage. Any shedding option: the
-! shed leaves still to be paid for.
+! day's water status so far. Heat: the damage and the share of the canopy
+! alive. Any shedding option: the shed leaves still to be paid for.
 !
-! MDK, 09/11/26
+! MDK, 17/12/26
 IF ( l_phen_fuse ) THEN
   CALL add_to_list( 'shed_f_psi', nvars, identifiers )
   CALL add_to_list( 'shed_nup', nvars, identifiers )
   CALL add_to_list( 'shed_psi_pd', nvars, identifiers )
   CALL add_to_list( 'shed_psi_md', nvars, identifiers )
 END IF
-IF ( l_phen_heat ) CALL add_to_list( 'heat_dam', nvars, identifiers )
+IF ( l_phen_heat ) THEN
+  CALL add_to_list( 'heat_dam', nvars, identifiers )
+  CALL add_to_list( 'heat_live', nvars, identifiers )
+END IF
 IF ( l_phen_psi .OR. l_phen_fuse .OR. l_phen_heat )                            &
   CALL add_to_list( 'phen_shed_debt', nvars, identifiers )
 ! The leaf flush, and the fuse and heat shedding, queue regrowth for the

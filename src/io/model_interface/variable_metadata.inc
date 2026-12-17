@@ -11187,7 +11187,7 @@ DATA metadata(853) / var_metadata(                                             &
 ! Variable type
     var_type_pft,                                                              &
 ! Long name
-    "Leaf heat damage (fraction of the damage threshold)",                     &
+    "Leaf heat damage (dose; 1 = half the leaf area lost)",                    &
 ! Units
     "1"                                                                        &
   ) /
@@ -11394,4 +11394,19 @@ DATA metadata(877) / var_metadata(                                             &
     "fractions, taken at the next timestep (> 0 from the soil; dump)",         &
 ! Units
     "kg m-2 s-1"                                                               &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for heat_live
+!
+! MDK, 17/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(878) / var_metadata(                                             &
+! String identifier
+    'heat_live',                                                               &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Share of the canopy alive, the rest killed by heat and still to drop",    &
+! Units
+    "1"                                                                        &
   ) /

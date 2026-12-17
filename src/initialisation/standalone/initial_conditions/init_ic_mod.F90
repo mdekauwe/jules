@@ -880,6 +880,9 @@ USE lake_mod,        ONLY: lake_fetch_0, lake_h_mxl_0, lake_shape_0,           &
 USE metstats_mod,    ONLY: metstats_inis
 
 USE xylem_impairment_memory_mod, ONLY: earlywood_start_none   ! MDK, 17/11/26
+USE jules_vegetation_mod, ONLY: photo_acclim_model, leaf_resp_model,           &
+                                leaf_resp_globresp
+                                ! MDK, 17/12/26
 
 IMPLICIT NONE
 
@@ -1200,9 +1203,22 @@ DO i = 1, nvars_required
     CALL dict_set(defaults_dict, identifiers(i), -1.0e30)
   CASE ( 'shed_psi_md' )
     CALL dict_set(defaults_dict, identifiers(i), 1.0e30)
-  CASE ( 'phen_fbleaf', 'shed_f_psi' )
-    ! Full canopy.
+  CASE ( 'phen_fbleaf', 'shed_f_psi', 'heat_live' )
+    ! Full canopy, no leaves killed by heat.
     CALL dict_set(defaults_dict, identifiers(i), 1.0)
+  ! The growth temperature of the leaf heat thresholds: not yet set. The
+  ! photosynthesis and respiration options need a value from the namelist.
+  !
+  ! MDK, 17/12/26
+  CASE ( 't_growth_gb' )
+    IF ( photo_acclim_model == 0 .AND.                                         &
+         leaf_resp_model /= leaf_resp_globresp ) THEN
+      CALL dict_set(defaults_dict, identifiers(i), -1.0)
+    ELSE
+      CALL log_info("get_default_ic_values",                                   &
+                    "No default value defined. Value must be defined in " //   &
+                    "namelist - " // TRIM(identifiers(i)))
+    END IF
   ! Budburst: no degree-days, no budburst yet this year, not dormant.
   !
   ! MDK, 20/10/26

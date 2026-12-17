@@ -39,8 +39,9 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_lai_sap_cap
 USE jules_vegetation_mod, ONLY: nsc_damage_response, nsc_damage_trugman,       &
                                 l_shed_regrow_flush
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, leaf_shed_caps, phen_shed_debt,     &
-                         phen_regrow_c, leaf_shed_heat_clear
-                           ! MDK, 09/11/26
+                         phen_regrow_c, leaf_shed_heat_fall,                   &
+                         leaf_shed_season_end
+                           ! MDK, 17/12/26
 USE model_time_mod, ONLY: is_spinup
                            ! MDK, 01/11/26
 USE xylem_impairment_seg_state_mod, ONLY: ximpair_kcap_leaf
@@ -196,8 +197,8 @@ END DO
 ! MDK, 09/11/26
 !-----------------------------------------------------------------------------
 CALL leaf_shed_alloc( land_pts )
-CALL leaf_shed_caps( land_pts, veg_pts, veg_index, n, lai_bal, phen_max,      &
-                     phen_max_free, lai_cap )
+CALL leaf_shed_caps( land_pts, veg_pts, veg_index, n, lai_bal, phen,          &
+                     phen_max, phen_max_free, lai_cap )
 IF (nsc_damage_response == nsc_damage_trugman) THEN
   CALL triffid_nsc_alloc( land_pts )
   DO j = 1,veg_pts
@@ -224,13 +225,15 @@ DO j = 1,veg_pts
   !
   !   dphen = -phen_c * (days per call) / phen_sen_fall_days,
   !
-  ! never upwards and never above the shedding cap phen_max, until the PFT
-  ! is dormant. The leaf litter is the area lost, -dphen / dtime_phen.
+  ! never upwards, until the PFT is dormant. Where the canopy is above the
+  ! shedding cap phen_max it falls faster, towards the cap, by at most the
+  ! leaf drop of the other branches, dtime_phen * g_grow. The leaf litter is
+  ! the area lost, -dphen / dtime_phen.
   ! There is no regrowth (phen_bb_blocked) and no cold drop for the PFT.
   ! phen_dormant is read only for a committed PFT: it has no PFT
   ! dimension when no PFT has a budburst gate.
   !
-  ! MDK, 08/12/26
+  ! MDK, 17/12/26
   l_sen_fall = .FALSE.
   IF (phen_sen_committed(l, n)) l_sen_fall = phen_dormant(l,n) < 0.5
 
@@ -238,7 +241,8 @@ DO j = 1,veg_pts
     IF (phen_sen_phen0(l,n) < 0.0) phen_sen_phen0(l,n) = phen(l)
     dphen          = -dtime_phen * 360.0 * phen_sen_phen0(l,n)                &
                      / phen_sen_fall_days(n)
-    dphen          = MIN(dphen, phen_max(l) - phen(l))
+    dphen          = MIN(dphen, MAX(phen_max(l) - phen(l),                    &
+                                    -dtime_phen * g_grow(n)))
     dphen          = MAX(dphen, (0.01 - phen(l)))
     dphen          = MIN(dphen, 0.0)
     g_leaf_phen(l) = -dphen / dtime_phen
@@ -273,12 +277,6 @@ DO j = 1,veg_pts
     ! MDK, 09/11/26
     phen_shed_debt(l,n) = phen_shed_debt(l,n)                                  &
       + MAX(MIN(phen_old, phen_max_free(l)) - (phen_old + dphen), 0.0)
-
-    ! The leaves shed by the heat cap take their damage with them.
-    !
-    ! MDK, 09/11/26
-    CALL leaf_shed_heat_clear( l, n, phen_max_free(l), phen_old,               &
-                               phen_old + dphen )
 
   ELSE
     dphen          = dtime_phen * g_grow(n) * (phen_max(l) - phen(l))
@@ -385,6 +383,19 @@ DO j = 1,veg_pts
     ! MDK, 07/12/26
     IF (l_fall .AND. phen(l) <= 0.01 + 1.0e-6) phen_dormant(l,n) = 1.0
   END IF
+
+  ! The leaves killed by heat that have dropped are no longer in the canopy,
+  ! and new leaves have had no heat.
+  !
+  ! MDK, 17/12/26
+  CALL leaf_shed_heat_fall( l, n, phen_max_free(l), phen_old, phen(l) )
+
+  ! The seasonal leaf drop has reached the floor: next season's leaves
+  ! start with no heat damage and nothing owed to the store.
+  !
+  ! MDK, 17/12/26
+  IF ((l_cold .OR. l_fall) .AND. phen(l) <= 0.01 + 1.0e-6)                     &
+    CALL leaf_shed_season_end( l, n )
 
   ! The debt cannot exceed the leaves missing from the full canopy.
   !

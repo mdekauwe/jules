@@ -5377,7 +5377,7 @@ IF (l_triffid_nsc)                                                             &
 ! the plant's daily water status (l_phen_fuse) and the leaf heat damage
 ! (l_phen_heat).
 !
-! MDK, 09/11/26
+! MDK, 17/12/26
 IF (l_phen_psi)                                                                &
   CALL phen_psi_update( land_pts, veg_pts, veg_index, ft, timestep,            &
                         psi_root_zone )
@@ -5386,7 +5386,7 @@ IF (l_phen_fuse)                                                               &
                          psi_root_zone, psi_leaf )
 IF (l_phen_heat)                                                               &
   CALL heat_damage_update( land_pts, veg_pts, veg_index, ft, timestep,         &
-                           tstar, t_can, t_leaf_sun )
+                           tstar, t_can, t_leaf_sun, t_growth_gb )
 
 ! TRIFFID store without TRIFFID (prescribed LAI): daily store step.
 !

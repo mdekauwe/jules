@@ -348,7 +348,9 @@ REAL(KIND=real_jlslsm) ::                                                      &
   krep_t_hi_io(npft_max) = rmdi,                                              &
   shed_heat_sens_io(npft_max) = rmdi,                                         &
   shed_heat_fmin_io(npft_max) = rmdi,                                         &
-  shed_heat_tau_io(npft_max) = rmdi,                                          &
+  heat_loss_slope_io(npft_max) = rmdi,                                        &
+  heat_acclim_slope_io(npft_max) = rmdi,                                      &
+  heat_acclim_tref_io(npft_max) = rmdi,                                       &
   phen_bb_doy_io(npft_max) = rmdi,                                             &
   phen_bb_gdd_io(npft_max) = rmdi,                                             &
   phen_bb_tbase_io(npft_max) = rmdi,                                           &
@@ -461,7 +463,8 @@ NAMELIST  / jules_pftparm/                                                     &
   phen_dfbleaf_io, phen_ndays_io, phen_fbleaf_min_io,                         &
   shed_la50_io, shed_la_width_io, shed_fmin_io,                                &
   ctmax_1h_io, z_tdt_io, tcrit_heat_io, krep_ref_io, krep_dec_io,              &
-  krep_t_hi_io, shed_heat_sens_io, shed_heat_fmin_io, shed_heat_tau_io,        &
+  krep_t_hi_io, shed_heat_sens_io, shed_heat_fmin_io, heat_loss_slope_io,      &
+  heat_acclim_slope_io, heat_acclim_tref_io,                                  &
   phen_bb_doy_io, phen_bb_gdd_io, phen_bb_tbase_io, phen_bb_min_days_io,     &
   phen_sen_pstart_io, phen_sen_tb_io, phen_sen_x_io, phen_sen_y_io,           &
   phen_sen_fp_io, phen_sen_ycrit_io, phen_sen_fall_days_io,                   &
@@ -509,7 +512,7 @@ INTEGER, PARAMETER :: n_int = 9 * npft_max ! = the INTEGER arrays in
                                           ! seg_root_vc, vcmax_ont_pft
                                           !
                                           ! MDK, 08/12/26
-INTEGER, PARAMETER :: n_real = 209 * npft_max ! = the REAL arrays in
+INTEGER, PARAMETER :: n_real = 211 * npft_max ! = the REAL arrays in
                                              ! my_namelist (all REAL
                                              ! pftparm arrays incl. xylem
                                              ! impairment, the store and
@@ -726,7 +729,9 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: krep_t_hi_io(npft_max)
   REAL(KIND=real_jlslsm) :: shed_heat_sens_io(npft_max)
   REAL(KIND=real_jlslsm) :: shed_heat_fmin_io(npft_max)
-  REAL(KIND=real_jlslsm) :: shed_heat_tau_io(npft_max)
+  REAL(KIND=real_jlslsm) :: heat_loss_slope_io(npft_max)
+  REAL(KIND=real_jlslsm) :: heat_acclim_slope_io(npft_max)
+  REAL(KIND=real_jlslsm) :: heat_acclim_tref_io(npft_max)
   REAL(KIND=real_jlslsm) :: phen_bb_doy_io(npft_max)
   REAL(KIND=real_jlslsm) :: phen_bb_gdd_io(npft_max)
   REAL(KIND=real_jlslsm) :: phen_bb_tbase_io(npft_max)
@@ -962,7 +967,9 @@ IF (mype == 0) THEN
   my_nml % krep_t_hi_io = krep_t_hi_io
   my_nml % shed_heat_sens_io = shed_heat_sens_io
   my_nml % shed_heat_fmin_io = shed_heat_fmin_io
-  my_nml % shed_heat_tau_io = shed_heat_tau_io
+  my_nml % heat_loss_slope_io = heat_loss_slope_io
+  my_nml % heat_acclim_slope_io = heat_acclim_slope_io
+  my_nml % heat_acclim_tref_io = heat_acclim_tref_io
   my_nml % phen_bb_doy_io = phen_bb_doy_io
   my_nml % phen_bb_gdd_io = phen_bb_gdd_io
   my_nml % phen_bb_tbase_io = phen_bb_tbase_io
@@ -1186,7 +1193,9 @@ IF (mype /= 0) THEN
   krep_t_hi_io = my_nml % krep_t_hi_io
   shed_heat_sens_io = my_nml % shed_heat_sens_io
   shed_heat_fmin_io = my_nml % shed_heat_fmin_io
-  shed_heat_tau_io = my_nml % shed_heat_tau_io
+  heat_loss_slope_io = my_nml % heat_loss_slope_io
+  heat_acclim_slope_io = my_nml % heat_acclim_slope_io
+  heat_acclim_tref_io = my_nml % heat_acclim_tref_io
   phen_bb_doy_io = my_nml % phen_bb_doy_io
   phen_bb_gdd_io = my_nml % phen_bb_gdd_io
   phen_bb_tbase_io = my_nml % phen_bb_tbase_io
@@ -1292,7 +1301,8 @@ USE pftparm, ONLY:                                                             &
   nsc_cmax, phen_psi_tlp, phen_dfbleaf, phen_ndays, phen_fbleaf_min,          &
   shed_la50, shed_la_width, shed_fmin,                                         &
   ctmax_1h, z_tdt, tcrit_heat, krep_ref, krep_dec, krep_t_hi,                  &
-  shed_heat_sens, shed_heat_fmin, shed_heat_tau,                               &
+  shed_heat_sens, shed_heat_fmin, heat_loss_slope,                             &
+  heat_acclim_slope, heat_acclim_tref,                                         &
   nsc_xylem_cond_ratio,                                                       &
   nsc_heartwood_rate, nsc_grow_thresh, nsc_ring_cond_efold,                   &
   nsc_sink_days, nsc_sink_beta_min,                                            &
@@ -1793,8 +1803,12 @@ DO i = 1, npft
     shed_heat_sens(i) = shed_heat_sens_io(i)
   IF (ABS(shed_heat_fmin_io(i) - rmdi) > EPSILON(1.0))                         &
     shed_heat_fmin(i) = shed_heat_fmin_io(i)
-  IF (ABS(shed_heat_tau_io(i) - rmdi) > EPSILON(1.0))                          &
-    shed_heat_tau(i) = shed_heat_tau_io(i)
+  IF (ABS(heat_loss_slope_io(i) - rmdi) > EPSILON(1.0))                        &
+    heat_loss_slope(i) = heat_loss_slope_io(i)
+  IF (ABS(heat_acclim_slope_io(i) - rmdi) > EPSILON(1.0))                      &
+    heat_acclim_slope(i) = heat_acclim_slope_io(i)
+  IF (ABS(heat_acclim_tref_io(i) - rmdi) > EPSILON(1.0))                       &
+    heat_acclim_tref(i) = heat_acclim_tref_io(i)
   ! MDK, 20/10/26
   IF (ABS(phen_bb_doy_io(i) - rmdi) > EPSILON(1.0))                            &
     phen_bb_doy(i) = phen_bb_doy_io(i)

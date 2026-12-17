@@ -182,7 +182,7 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'nsc_xylem_prod',                                                   &
            'phen_fbleaf', 'nsc_regrow_acc',                                    &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
-           'heat_dam', 'phen_shed_debt',                                       &
+           'heat_dam', 'heat_live', 'phen_shed_debt',                          &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &

@@ -775,17 +775,17 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
 ,shed_fmin(:)                                                                 &
                  ! l_phen_fuse: smallest share of the full canopy left (0-1).
 ,ctmax_1h(:)                                                                  &
-                 ! l_phen_heat: leaf temperature (degC) at which the damage
-                 !  threshold is reached in 1 hour (thermal death time);
+                 ! l_phen_heat: leaf temperature (degC) at which half the
+                 !  leaf area is lost (a damage of 1) in 1 hour;
                  !  unset (< -1e29) = no heat damage for the PFT.
 ,z_tdt(:)                                                                     &
                  ! l_phen_heat: degrees C per tenfold change in the time to
-                 !  the damage threshold.
+                 !  a damage of 1.
 ,tcrit_heat(:)                                                                &
                  ! l_phen_heat: leaf temperature (degC) above which damage
                  !  accrues.
 ,krep_ref(:)                                                                  &
-                 ! l_phen_heat: repair rate at 20 degC (% of the threshold
+                 ! l_phen_heat: repair rate at 20 degC (% of a damage of 1
                  !  per minute).
 ,krep_dec(:)                                                                  &
                  ! l_phen_heat: steepness of the fall in repair with damage.
@@ -793,15 +793,24 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  ! l_phen_heat: temperature (K) above which repair is
                  !  deactivated.
 ,shed_heat_sens(:)                                                            &
-                 ! l_phen_heat: share of the canopy shed per unit damage
-                 !  (0-1).
+                 ! l_phen_heat: share of the leaf area lost to heat that is
+                 !  shed (0-1).
+,heat_loss_slope(:)                                                           &
+                 ! l_phen_heat: steepness of the loss of leaf area with the
+                 !  damage, lost = damage**slope / (1 + damage**slope).
+,heat_acclim_slope(:)                                                         &
+                 ! l_heat_acclim: rise of ctmax_1h and tcrit_heat per degC of
+                 !  growth temperature (degC degC-1). The default is the
+                 !  value of Zhu et al. (2018, Plant Cell Environ. 41: 1251)
+                 !  for the critical temperature of PSII, across species.
+,heat_acclim_tref(:)                                                          &
+                 ! l_heat_acclim: growth temperature (degC) at which ctmax_1h
+                 !  and tcrit_heat were measured; needed for each PFT with
+                 !  ctmax_1h set.
 ,shed_heat_fmin(:)                                                            &
                  ! l_phen_heat: smallest share of the full canopy left (0-1).
-,shed_heat_tau(:)                                                             &
-                 ! l_phen_heat: e-folding time of the damage (days); unset =
-                 !  cleared by repair and leaf turnover only.
                  !
-                 ! MDK, 09/11/26
+                 ! MDK, 17/12/26
 ,phen_bb_doy(:)                                                               &
 ,phen_bb_gdd(:)                                                               &
 ,phen_bb_tbase(:)                                                             &
@@ -1434,7 +1443,8 @@ ALLOCATE( phen_fbleaf_min(npft))
 ALLOCATE( shed_la50(npft), shed_la_width(npft), shed_fmin(npft))
 ALLOCATE( ctmax_1h(npft), z_tdt(npft), tcrit_heat(npft))
 ALLOCATE( krep_ref(npft), krep_dec(npft), krep_t_hi(npft))
-ALLOCATE( shed_heat_sens(npft), shed_heat_fmin(npft), shed_heat_tau(npft))
+ALLOCATE( shed_heat_sens(npft), shed_heat_fmin(npft), heat_loss_slope(npft))
+ALLOCATE( heat_acclim_slope(npft), heat_acclim_tref(npft))
 ALLOCATE( phen_bb_doy(npft))
 ALLOCATE( phen_bb_gdd(npft))
 ALLOCATE( phen_bb_tbase(npft))
@@ -1534,7 +1544,9 @@ krep_dec(:) = 10.0
 krep_t_hi(:) = 300.15
 shed_heat_sens(:) = 1.0
 shed_heat_fmin(:) = 0.0
-shed_heat_tau(:) = -1.0e30
+heat_loss_slope(:) = 1.0
+heat_acclim_slope(:) = 0.34
+heat_acclim_tref(:) = -1.0e30
 phen_bb_doy(:) = -1.0e30
 phen_bb_gdd(:) = -1.0e30
 phen_bb_tbase(:) = 0.0
@@ -1979,7 +1991,11 @@ WRITE(lineBuffer,*)' shed_heat_sens = ',shed_heat_sens
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' shed_heat_fmin = ',shed_heat_fmin
 CALL jules_print('pftparm',lineBuffer)
-WRITE(lineBuffer,*)' shed_heat_tau = ',shed_heat_tau
+WRITE(lineBuffer,*)' heat_loss_slope = ',heat_loss_slope
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' heat_acclim_slope = ',heat_acclim_slope
+CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' heat_acclim_tref = ',heat_acclim_tref
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' phen_bb_doy = ',phen_bb_doy
 CALL jules_print('pftparm',lineBuffer)
@@ -2037,8 +2053,9 @@ USE jules_vegetation_mod, ONLY: can_rad_mod, l_crop, l_trait_phys,             &
                                  l_phenol
 USE jules_vegetation_mod, ONLY: kplant_model, kplant_model_ground,             &
                                 l_trif_hydmort, l_triffid_nsc, l_phen_psi,     &
-                                l_phen_fuse, l_phen_heat, l_shed_regrow_flush
-                                ! MDK, 09/11/26
+                                l_phen_fuse, l_phen_heat, l_heat_acclim,       &
+                                l_shed_regrow_flush
+                                ! MDK, 17/12/26
 
 USE jules_radiation_mod, ONLY: l_spec_albedo, l_albedo_obs, l_snow_albedo
 
@@ -2868,6 +2885,17 @@ IF ( l_phen_heat ) THEN
   IF ( ANY( z_tdt(1:npft) <= 0.0 ) ) THEN
     ERROR = 1
     CALL ereport(routinename, ERROR, 'z_tdt must be positive (degC)')
+  END IF
+  IF ( ANY( heat_loss_slope(1:npft) <= 0.0 ) ) THEN
+    ERROR = 1
+    CALL ereport(routinename, ERROR, 'heat_loss_slope must be positive')
+  END IF
+  IF ( l_heat_acclim .AND.                                                     &
+       ANY( is_set( ctmax_1h(1:npft) ) .AND.                                   &
+            .NOT. is_set( heat_acclim_tref(1:npft) ) ) ) THEN
+    ERROR = 1
+    CALL ereport(routinename, ERROR,                                           &
+    'l_heat_acclim needs heat_acclim_tref (degC) for each PFT with ctmax_1h')
   END IF
   IF ( ANY( krep_ref(1:npft) < 0.0 .OR. krep_dec(1:npft) < 0.0 ) ) THEN
     ERROR = 1

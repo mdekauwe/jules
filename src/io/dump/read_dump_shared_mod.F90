@@ -271,7 +271,7 @@ IF ( is_master_task() ) THEN
                'ximpair_repair_pend',                                          &
                'phen_nlow', 'phen_nhigh', 'phen_fbleaf',                       &
                'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',         &
-               'heat_dam', 'phen_shed_debt',                                   &
+               'heat_dam', 'heat_live', 'phen_shed_debt',                      &
                'nsc_regrow_acc', 'hydmort_pref', 'hydmort_dead',               &
                'hydmort_plc_peak' )
           ! TRIFFID store state: dumps written without the store.

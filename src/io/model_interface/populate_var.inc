@@ -34,7 +34,7 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt,
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
     shed_f_psi, shed_nup, shed_psi_pd, shed_psi_md, heat_dam_pft,              &
-    phen_shed_debt   ! MDK, 09/11/26
+    phen_shed_debt, heat_live   ! MDK, 17/12/26
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
 USE triffid_nsc_mod, ONLY: nsc_net_wood_growth
 USE triffid_nsc_mod, ONLY: nsc_xylem_prod_pft   ! MDK, 09/11/26
@@ -2616,6 +2616,15 @@ CASE ( 'heat_dam' )
     CALL cube_get_data(cube_land, heat_dam_pft(:,:))
   ELSE
     heat_dam_pft(:,:) = const_val
+  END IF
+
+CASE ( 'heat_live' )
+  CALL leaf_shed_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, heat_live(:,:))
+  ELSE
+    heat_live(:,:) = const_val
   END IF
 
 CASE ( 'phen_shed_debt' )

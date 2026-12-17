@@ -714,11 +714,11 @@ REAL(KIND=real_jlslsm) ::                                                      &
       ! leaf_resp_model 2: the fall of Rd at 25 degC per degC of growth
       ! temperature (umol CO2 m-2 s-1 degC-1; Atkin et al. 2015).
   rd_globresp_days = 10.0
-      ! leaf_resp_model 2: the time scale of the growth temperature T_G
-      ! (days), unless the acclimation of photosynthesis uses it, which
-      ! then sets it (n_day_photo_acclim).
+      ! leaf_resp_model 2 and l_heat_acclim: the time scale of the growth
+      ! temperature T_G (days), unless the acclimation of photosynthesis
+      ! uses it, which then sets it (n_day_photo_acclim).
       !
-      ! MDK, 15/11/26
+      ! MDK, 17/12/26
 
 LOGICAL ::                                                                     &
   l_som_shared_gain = .TRUE.
@@ -1232,11 +1232,21 @@ LOGICAL ::                                                                     &
       ! MDK, 09/11/26
   l_phen_heat = .FALSE.,                                                       &
       ! Leaf heat damage (Arnold et al. 2025 thermal load), with phenology
-      ! (l_phenol): the canopy is capped at 1 - shed_heat_sens x damage;
+      ! (l_phenol): the canopy drops the share shed_heat_sens of the leaves
+      ! killed, with damage**heat_loss_slope / (1 + damage**heat_loss_slope)
+      ! the share of the leaf area lost;
       ! shed leaves go to litter and their regrowth is paid from the TRIFFID
       ! store (leaf_shed_mod). For PFTs with ctmax_1h set.
       !
-      ! MDK, 09/11/26
+      ! MDK, 17/12/26
+  l_heat_acclim = .FALSE.,                                                     &
+      ! The leaf heat thresholds of l_phen_heat (ctmax_1h, tcrit_heat) rise
+      ! and fall with the growth temperature T_G (t_growth_gb, a running
+      ! mean of the air temperature over rd_globresp_days):
+      !
+      !   shift = heat_acclim_slope * (T_G - heat_acclim_tref)
+      !
+      ! MDK, 17/12/26
   l_shed_regrow_flush = .FALSE.,                                               &
       ! Leaves shed by the drought and heat caps (l_phen_psi, l_phen_fuse,
       ! l_phen_heat) regrow only inside the leaf-flush window
@@ -1587,7 +1597,7 @@ NAMELIST  / jules_vegetation/                                                  &
     l_ximpair_seg_memory, l_ximpair_leaf_loss, l_ximpair_cav_water,            &
     l_ximpair_rec_nsc, l_triffid_nsc, l_ximpair_rec_leaf_turn, l_phen_psi,     &
     l_phen_fuse, l_phen_heat, l_shed_regrow_flush, leaf_shed_combine,          &
-    heat_phen_temp,                                                            &
+    heat_phen_temp, l_heat_acclim,                                             &
     l_ximpair_frozen_hold,                                                     &
     l_nsc_wmax_norm, l_trif_hydmort,                                           &
     l_nsc_sapwood_pool, l_nsc_ring_additive, l_nsc_sapwood_rings,              &
@@ -2271,7 +2281,17 @@ IF ( leaf_resp_model < leaf_resp_jules .OR.                                    &
                "leaf_resp_model must be 0, 1 or 2")
 END IF
 
-IF ( leaf_resp_model == leaf_resp_globresp ) THEN
+! The acclimation of the leaf heat thresholds needs the growth temperature
+! too.
+!
+! MDK, 17/12/26
+IF ( l_heat_acclim .AND. .NOT. l_phen_heat ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               "l_heat_acclim needs l_phen_heat=T")
+END IF
+
+IF ( leaf_resp_model == leaf_resp_globresp .OR. l_heat_acclim ) THEN
   l_acclim = .TRUE.
 
   IF ( rd_globresp_days < 1.0 ) THEN
@@ -3270,6 +3290,8 @@ WRITE(lineBuffer,*) ' l_phen_fuse = ', l_phen_fuse
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_phen_heat = ', l_phen_heat
 CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' l_heat_acclim = ', l_heat_acclim
+CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_shed_regrow_flush = ', l_shed_regrow_flush
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' leaf_shed_combine = ', leaf_shed_combine
@@ -3463,7 +3485,7 @@ INTEGER, PARAMETER :: n_int = 31
 INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
                                   ! The REAL items: 28 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 69 + npft_max
+INTEGER, PARAMETER :: n_log = 70 + npft_max
                                   ! The LOGICAL items: 69 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
@@ -3562,6 +3584,7 @@ TYPE :: my_namelist
   LOGICAL :: l_phen_fuse   ! MDK, 09/11/26
   LOGICAL :: l_phen_heat   ! MDK, 09/11/26
   LOGICAL :: l_shed_regrow_flush   ! MDK, 09/11/26
+  LOGICAL :: l_heat_acclim   ! MDK, 17/12/26
   LOGICAL :: l_nsc_wmax_norm
   LOGICAL :: l_nsc_sapwood_pool   ! MDK, 29/10/26
   LOGICAL :: l_nsc_ring_additive   ! MDK, 29/10/26
@@ -3712,6 +3735,7 @@ IF (mype == 0) THEN
   my_nml % l_phen_fuse = l_phen_fuse
   my_nml % l_phen_heat = l_phen_heat
   my_nml % l_shed_regrow_flush = l_shed_regrow_flush
+  my_nml % l_heat_acclim = l_heat_acclim
   my_nml % l_nsc_wmax_norm = l_nsc_wmax_norm
   my_nml % l_nsc_sapwood_pool = l_nsc_sapwood_pool   ! MDK, 29/10/26
   my_nml % l_nsc_ring_additive = l_nsc_ring_additive   ! MDK, 29/10/26
@@ -3852,6 +3876,7 @@ IF (mype /= 0) THEN
   l_phen_fuse = my_nml % l_phen_fuse
   l_phen_heat = my_nml % l_phen_heat
   l_shed_regrow_flush = my_nml % l_shed_regrow_flush
+  l_heat_acclim = my_nml % l_heat_acclim
   l_nsc_wmax_norm = my_nml % l_nsc_wmax_norm
   l_nsc_sapwood_pool = my_nml % l_nsc_sapwood_pool   ! MDK, 29/10/26
   l_nsc_ring_additive = my_nml % l_nsc_ring_additive   ! MDK, 29/10/26

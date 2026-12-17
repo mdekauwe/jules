@@ -35,7 +35,7 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt,
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
     shed_f_psi, shed_nup, shed_psi_pd, shed_psi_md, heat_dam_pft,              &
-    phen_shed_debt   ! MDK, 09/11/26
+    phen_shed_debt, heat_live   ! MDK, 17/12/26
 USE triffid_nsc_mod, ONLY: nsc_cmax_pft, nsc_wpot_pft, nsc_resp_pft,          &
                            nsc_season_factor_acc
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
@@ -292,7 +292,7 @@ DO i = 1,nvars
            'nsc_xylem_prod',                                                   &
            'phen_fbleaf', 'nsc_regrow_acc',                                    &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
-           'heat_dam', 'phen_shed_debt',                                       &
+           'heat_dam', 'heat_live', 'phen_shed_debt',                          &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
@@ -1079,6 +1079,12 @@ DO i = 1,nvars
     CALL leaf_shed_alloc( land_pts )
     DO n = 1,npft
       CALL scatter_land_field(global_data_2d(:,n), heat_dam_pft(:,n))
+    END DO
+
+  CASE ( 'heat_live' )
+    CALL leaf_shed_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), heat_live(:,n))
     END DO
 
   CASE ( 'phen_shed_debt' )

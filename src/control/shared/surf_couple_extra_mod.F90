@@ -221,7 +221,8 @@ USE jules_vegetation_mod,     ONLY:                                            &
   l_acclim, n_day_photo_acclim, l_red
 USE jules_vegetation_mod, ONLY: leaf_resp_model, leaf_resp_globresp,           &
                                 rd_globresp_days, photo_acclim_model,          &
-                                photo_acclim, photo_adapt_acclim
+                                photo_acclim, photo_adapt_acclim,              &
+                                l_heat_acclim
 
 USE jules_irrig_mod, ONLY: l_irrig_dmd
 
@@ -1180,14 +1181,16 @@ CASE ( jules )
 
     IF ( l_acclim ) THEN
       ! Update the growth temperature for the thermal acclimation of
-      ! photosynthesis, and for the GlobResp leaf respiration
-      ! (leaf_resp_model 2), whose time scale is rd_globresp_days unless
-      ! the acclimation of photosynthesis uses the growth temperature.
+      ! photosynthesis, for the GlobResp leaf respiration (leaf_resp_model
+      ! 2) and for the leaf heat thresholds (l_heat_acclim). The time scale
+      ! of the last two is rd_globresp_days unless the acclimation of
+      ! photosynthesis uses the growth temperature. Where it is not yet set
+      ! (< 0) it starts at this step's air temperature.
       !
-      ! MDK, 15/11/26
+      ! MDK, 17/12/26
       t_growth_days = n_day_photo_acclim
 
-      IF ( leaf_resp_model == leaf_resp_globresp .AND.                         &
+      IF ( ( leaf_resp_model == leaf_resp_globresp .OR. l_heat_acclim ) .AND.  &
            photo_acclim_model /= photo_acclim .AND.                            &
            photo_acclim_model /= photo_adapt_acclim ) THEN
         t_growth_days = rd_globresp_days
@@ -1195,6 +1198,7 @@ CASE ( jules )
 
       alpha_acclim = 1.0 - EXP( -1.0 * timestep                                &
                               / ( t_growth_days * rsec_per_day ) )
+      WHERE ( progs%t_growth_gb(:) < 0.0 ) progs%t_growth_gb(:) = tl_1_gb(:)
       progs%t_growth_gb(:) = progs%t_growth_gb(:)                              &
                      + alpha_acclim * ( tl_1_gb(:) - progs%t_growth_gb(:) )
     END IF

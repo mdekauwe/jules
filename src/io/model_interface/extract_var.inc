@@ -45,7 +45,7 @@ USE triffid_nsc_mod, ONLY: nsc_pft, nsc_npp_mean, nsc_npp_wt, nsc_load_pft,    &
                            nsc_regrow_acc
 USE leaf_shed_mod, ONLY: phen_nlow, phen_nhigh, phen_fbleaf, shed_f_psi,      &
     shed_nup, shed_psi_pd, shed_psi_md, shed_psi_plant, heat_dam_pft,          &
-    phen_shed_debt, phen_max_pft, phen_regrow_c   ! MDK, 09/11/26
+    phen_shed_debt, phen_max_pft, phen_regrow_c, heat_live   ! MDK, 17/12/26
 USE triffid_nsc_mod, ONLY: nsc_xylem_prod_pft, nsc_xylem_renew_pft
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
 USE triffid_nsc_mod, ONLY: nsc_net_wood_growth
@@ -4060,6 +4060,12 @@ CASE ( 'shed_psi_md' )
 CASE ( 'heat_dam' )
   workspace_pft(:,:) = 0.0
   IF ( ALLOCATED(heat_dam_pft) ) workspace_pft(:,:) = heat_dam_pft
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'heat_live' )
+  workspace_pft(:,:) = 1.0
+  IF ( ALLOCATED(heat_live) ) workspace_pft(:,:) = heat_live
   cube_land = cube_from_array(workspace_pft)
   cube = map_from_land(cube_land)
 

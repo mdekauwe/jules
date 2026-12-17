@@ -339,7 +339,8 @@ USE jules_soil_ecosse_mod, ONLY: l_soil_N
 USE jules_surface_mod, ONLY: l_urban2t
 
 USE jules_vegetation_mod, ONLY: l_fapar_diag, l_fao_ref_evapotranspiration,    &
-    photo_acclim_model, l_sugar, stomata_model, stomata_sox_analytical,        &
+    photo_acclim_model, l_acclim, l_sugar, stomata_model,                      &
+    stomata_sox_analytical,                                                    &
     l_photo_diag, l_lambda_diag, l_tleaf_dt_diag
 
 USE jules_water_resources_mod, ONLY: l_have_groundwater, l_have_renew_gwater,  &
@@ -705,9 +706,20 @@ DO j = 1,nvars_in
   !---------------------------------------------------------------------------
   IF ( photo_acclim_model == 0 ) THEN
     SELECT CASE ( var(j) )
-    CASE (  't_home_gb', 't_growth_gb' )
+    CASE (  't_home_gb' )
       remove_var = .TRUE.
       message    = 'Thermal acclimation (photo_acclim_model) not used.'
+    END SELECT
+  END IF
+  ! The growth temperature is also kept for leaf_resp_model 2 and
+  ! l_heat_acclim.
+  !
+  ! MDK, 17/12/26
+  IF ( .NOT. l_acclim ) THEN
+    SELECT CASE ( var(j) )
+    CASE (  't_growth_gb' )
+      remove_var = .TRUE.
+      message    = 'Thermal acclimation not used.'
     END SELECT
   END IF
 
