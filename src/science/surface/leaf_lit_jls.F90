@@ -23,6 +23,7 @@ SUBROUTINE leaf_lit (land_pts,veg_pts,veg_index,n,fsmc,tstar                   &
 
 USE pftparm, ONLY: tleaf_of,fsmc_of,g_leaf_0,dgl_dm, dgl_dt
 USE phen_budburst_mod, ONLY: phen_sen_on   ! MDK, 07/12/26
+USE leaf_shed_mod, ONLY: leaf_shed_alloc, shed_cold_steps   ! MDK, 18/12/26
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -81,12 +82,19 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
 ! MDK, 08/12/26
 l_sen = phen_sen_on(n)
 
+! The time steps of cold leaf drop are counted for phenol, whose drought
+! leaf drop stops at shed_fmin and whose cold leaf drop does not
+! (leaf_shed_mod).
+!
+! MDK, 18/12/26
+CALL leaf_shed_alloc( land_pts )
+
 !$OMP PARALLEL DO                                                              &
 !$OMP SCHEDULE(STATIC)                                                         &
 !$OMP DEFAULT(NONE)                                                            &
 !$OMP PRIVATE(j,l,ft,fm)                                                       &
 !$OMP SHARED(veg_pts,veg_index,tstar,tleaf_of,n,dgl_dt,fsmc,fsmc_of,dgl_dm,    &
-!$OMP        g_leaf,g_leaf_0,l_sen)
+!$OMP        g_leaf,g_leaf_0,l_sen,shed_cold_steps)
 DO j = 1,veg_pts
   l = veg_index(j)
 
@@ -100,6 +108,8 @@ DO j = 1,veg_pts
   END IF
 
   g_leaf(l) = g_leaf_0(n) * ft * fm
+  ! MDK, 18/12/26
+  IF (ft > 1.0) shed_cold_steps(l,n) = shed_cold_steps(l,n) + 1.0
 
 END DO
 !$OMP END PARALLEL DO

@@ -40,8 +40,8 @@ USE jules_vegetation_mod, ONLY: nsc_damage_response, nsc_damage_trugman,       &
                                 l_shed_regrow_flush, l_shed_regrow_reserve
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, leaf_shed_caps, phen_shed_debt,     &
                          phen_regrow_c, leaf_shed_heat_fall,                   &
-                         leaf_shed_season_end
-                           ! MDK, 17/12/26
+                         leaf_shed_season_end, shed_cold_steps
+                           ! MDK, 18/12/26
 USE model_time_mod, ONLY: is_spinup
                            ! MDK, 01/11/26
 USE xylem_impairment_seg_state_mod, ONLY: ximpair_kcap_leaf
@@ -59,6 +59,7 @@ USE phen_budburst_mod, ONLY: phen_bb_on, phen_bb_blocked, phen_bb_day,         &
 ! MDK, 07/12/26
 USE phen_budburst_mod, ONLY: phen_sen_committed, phen_sen_phen0
 USE pftparm, ONLY: phen_sen_fall_days
+USE pftparm, ONLY: shed_fmin   ! MDK, 18/12/26
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -142,6 +143,15 @@ LOGICAL :: l_fall
 LOGICAL :: l_sen_fall
     ! One-way senescence: the PFT is committed and not yet dormant.
     ! MDK, 08/12/26
+
+LOGICAL :: l_drop_cold
+    ! leaf_lit applied the cold leaf drop since the last call.
+    ! MDK, 18/12/26
+
+REAL(KIND=real_jlslsm) :: drop_floor
+    ! Lowest phenological state of the leaf drop below: 0.01 for a cold
+    ! drop, shed_fmin (at least 0.01) for a drought drop.
+    ! MDK, 18/12/26
 
 REAL(KIND=real_jlslsm) :: phen_old, dpay
     ! Phenological state before this call, and the part of the regrowth
@@ -239,6 +249,13 @@ DO j = 1,veg_pts
   l_sen_fall = .FALSE.
   IF (phen_sen_committed(l, n)) l_sen_fall = phen_dormant(l,n) < 0.5
 
+  ! Was the leaf turnover raised by cold since the last call? Start the
+  ! count again for the next call.
+  !
+  ! MDK, 18/12/26
+  l_drop_cold          = shed_cold_steps(l,n) > 0.5
+  shed_cold_steps(l,n) = 0.0
+
   IF (l_sen_fall) THEN
     IF (phen_sen_phen0(l,n) < 0.0) phen_sen_phen0(l,n) = phen(l)
     dphen          = -dtime_phen * 360.0 * phen_sen_phen0(l,n)                &
@@ -257,7 +274,14 @@ DO j = 1,veg_pts
   ELSE IF (g_leaf(l) >  2.0 * g_leaf_0(n) .AND.                                &
            .NOT. phen_bb_in_leaf(l, n)) THEN
     dphen          = -dtime_phen * g_grow(n)
-    dphen          = MAX(dphen,(0.01 - phen(l)))
+    ! A drought drop stops at shed_fmin, as the leaf shedding caps do; a
+    ! cold drop at 0.01. A canopy already below the floor does not grow
+    ! here.
+    !
+    ! MDK, 18/12/26
+    drop_floor = 0.01
+    IF (.NOT. l_drop_cold) drop_floor = MAX(shed_fmin(n), 0.01)
+    dphen          = MAX(dphen, MIN(drop_floor - phen(l), 0.0))
     g_leaf_phen(l) = -dphen / dtime_phen
     l_cold         = .TRUE.
 

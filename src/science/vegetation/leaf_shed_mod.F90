@@ -48,8 +48,12 @@
 !                                                the pipe-model target
 !
 ! Every cap is a share of the full canopy (0-1, 1 = no cap). Each is kept
-! at 0.01 or more, the same floor as phenol's leaf drop, so the canopy
-! never falls to zero and can always regrow.
+! at shed_fmin or more (a PFT parameter, the same for every cap), and at
+! 0.01 or more, the floor of phenol's leaf drop, so the canopy never falls
+! to zero and can always regrow. phenol's drought leaf drop (dgl_dm,
+! fsmc_of) also stops at shed_fmin; its cold leaf drop does not, so
+! deciduous PFTs still lose all their leaves in autumn. leaf_lit counts the
+! time steps of cold leaf drop for phenol (shed_cold_steps).
 !
 ! References
 !
@@ -70,7 +74,7 @@
 !     inter-annual variations of vegetation dynamics in seasonally dry
 !     tropical forests. New Phytologist 212: 80-95.
 !
-! MDK, 17/12/26
+! MDK, 18/12/26
 
 MODULE leaf_shed_mod
 
@@ -87,7 +91,7 @@ PUBLIC :: leaf_shed_alloc, leaf_shed_caps, leaf_shed_climate_cap,             &
           phen_fuse_update, heat_damage_update
 PUBLIC :: phen_nlow, phen_nhigh, phen_fbleaf, shed_f_psi, shed_nup,           &
           shed_psi_pd, shed_psi_md, shed_psi_plant, heat_dam_pft, heat_live,  &
-          phen_shed_debt, phen_max_pft, phen_regrow_c
+          phen_shed_debt, phen_max_pft, phen_regrow_c, shed_cold_steps
 
 ! All the states are (land points, PFTs), allocated by leaf_shed_alloc on
 ! first use (phenol calls it every time, the updates and the dump reading
@@ -133,6 +137,12 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_shed_debt(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_max_pft(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_regrow_c(:,:)
 
+! Time steps since the last phenology call on which leaf_lit applied the
+! cold leaf drop (dgl_dt, tleaf_of); phenol reads it and sets it back to 0.
+! Not in dumps: with phenol_period = 1 a dump is written between two
+! phenology calls, when it is 0.
+REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: shed_cold_steps(:,:)
+
 ! A share of dead leaves below this is left on the tree: it keeps rounding in
 ! single precision from holding back the canopy's regrowth.
 REAL(KIND=real_jlslsm), PARAMETER :: dead_tol = 1.0e-5
@@ -165,6 +175,7 @@ ALLOCATE(shed_f_psi(n_land_pts, npft), shed_nup(n_land_pts, npft),            &
 ALLOCATE(heat_dam_pft(n_land_pts, npft), heat_live(n_land_pts, npft),         &
          phen_shed_debt(n_land_pts, npft))
 ALLOCATE(phen_max_pft(n_land_pts, npft), phen_regrow_c(n_land_pts, npft))
+ALLOCATE(shed_cold_steps(n_land_pts, npft))
 
 ! Start with no dry or wet days counted, the full canopy allowed (1), the
 ! day's psi extremes empty (the sentinels -1e30 and 1e30, so the first
@@ -183,6 +194,7 @@ heat_live(:,:)      = 1.0
 phen_shed_debt(:,:) = 0.0
 phen_max_pft(:,:)   = 1.0
 phen_regrow_c(:,:)  = 0.0
+shed_cold_steps(:,:) = 0.0
 
 END SUBROUTINE leaf_shed_alloc
 
@@ -196,9 +208,9 @@ END SUBROUTINE leaf_shed_alloc
 !   phen_max = MIN(free, drought, heat),
 !
 ! where leaf_shed_combine sets which canopy the heat acts on (heat_cap).
-! Each cap is at least 0.01. lai_sap_cap is the canopy the damage cap
-! allows (m2 m-2; < 0 = no cap), for output. No damage cap in spin-up or
-! before the sapwood rings are set.
+! Each cap is at least shed_fmin and 0.01. lai_sap_cap is the canopy the
+! damage cap allows (m2 m-2; < 0 = no cap), for output. No damage cap in
+! spin-up or before the sapwood rings are set.
 !
 ! phenol uses the two caps to split what it sheds: leaves shed down to
 ! phen_max_free were lost to damage and regrow free; leaves shed below it
@@ -210,6 +222,7 @@ SUBROUTINE leaf_shed_caps( land_pts, veg_pts, veg_index, n, lai_bal, phen,    &
 USE jules_vegetation_mod, ONLY: nsc_damage_response, nsc_damage_trugman
 USE xylem_impairment_memory_mod, ONLY: ximpair_ring_working
 USE model_time_mod, ONLY: is_spinup
+USE pftparm, ONLY: shed_fmin
 
 INTEGER, INTENT(IN) ::                                                         &
   ! Total number of land points.
@@ -259,8 +272,8 @@ DO j = 1,veg_pts
   IF (nsc_damage_response == nsc_damage_trugman .AND. .NOT. is_spinup) THEN
     f_work = ximpair_ring_working(l, n)
     IF (f_work >= 0.0) THEN
-      phen_max_free(l) = MAX(f_work, 0.01)
-      lai_sap_cap(l)   = f_work * lai_bal(l)
+      phen_max_free(l) = MAX(f_work, shed_fmin(n), 0.01)
+      lai_sap_cap(l)   = MAX(f_work, shed_fmin(n)) * lai_bal(l)
     END IF
   END IF
 
@@ -317,13 +330,13 @@ END FUNCTION leaf_shed_climate_cap
 !
 ! The heat acts on the leaves present, so a hot day takes the same share of
 ! a full and of a thin canopy, and hot days in a row add up. The cap is at
-! least shed_heat_fmin (of a canopy above it) and 0.01; 1 with the option
+! least shed_fmin (of a canopy above it) and 0.01; 1 with the option
 ! off or no dead leaves.
 ! ---------------------------------------------------------------------
 FUNCTION heat_cap( l, n, phen, f_water ) RESULT( f_cap )
 
 USE jules_vegetation_mod, ONLY: l_phen_heat, leaf_shed_combine
-USE pftparm, ONLY: is_set, ctmax_1h, shed_heat_fmin
+USE pftparm, ONLY: is_set, ctmax_1h, shed_fmin
 
 INTEGER, INTENT(IN) :: l, n
 
@@ -346,7 +359,7 @@ IF (heat_live(l,n) >= 1.0 - dead_tol) RETURN
 base = phen
 IF (leaf_shed_combine == 1) base = MIN(phen, f_water)
 
-f_cap = MAX(base * heat_live(l,n), MIN(shed_heat_fmin(n), base), 0.01)
+f_cap = MAX(base * heat_live(l,n), MIN(shed_fmin(n), base), 0.01)
 
 END FUNCTION heat_cap
 
@@ -463,8 +476,8 @@ END FUNCTION drought_cap
 ! 0.5 * phen_psi_tlp is wet; each count of days in a row goes back to 0 when
 ! the run breaks. After phen_ndays dry days in a row, the leaf biomass
 ! factor phen_fbleaf falls by phen_dfbleaf a day; after phen_ndays wet days
-! in a row it rises by phen_dfbleaf a day. It stays between phen_fbleaf_min
-! and 1.
+! in a row it rises by phen_dfbleaf a day. It stays between shed_fmin and
+! 1.
 !
 ! A day whose root zone is frozen at that step (frozen share of its soil
 ! water above ximpair_frozen_frac, as for the xylem impairment) changes
@@ -474,14 +487,14 @@ END FUNCTION drought_cap
 ! Days between 0.5 * phen_psi_tlp and phen_psi_tlp are neither dry nor wet:
 ! they break both runs, so the canopy holds where it is. Once a run has
 ! reached phen_ndays, every further day of it moves phen_fbleaf again, so
-! a long drought keeps shedding down to phen_fbleaf_min.
+! a long drought keeps shedding down to shed_fmin.
 ! ---------------------------------------------------------------------
 SUBROUTINE phen_psi_update( land_pts, veg_pts, veg_index, ft, timestep,        &
                             psi_rz )
 
 USE model_time_mod, ONLY: current_time
 USE pftparm, ONLY: is_set, phen_psi_tlp, phen_dfbleaf, phen_ndays,            &
-                   phen_fbleaf_min
+                   shed_fmin
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -552,7 +565,7 @@ DO j = 1,veg_pts
   ELSE IF (phen_nhigh(l,ft) >= phen_ndays(ft)) THEN
     phen_fbleaf(l,ft) = phen_fbleaf(l,ft) + phen_dfbleaf(ft)
   END IF
-  phen_fbleaf(l,ft) = MIN(MAX(phen_fbleaf(l,ft), phen_fbleaf_min(ft)), 1.0)
+  phen_fbleaf(l,ft) = MIN(MAX(phen_fbleaf(l,ft), shed_fmin(ft)), 1.0)
 END DO
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)

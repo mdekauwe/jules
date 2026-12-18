@@ -763,8 +763,6 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
 ,phen_ndays(:)                                                                &
                  ! l_phen_psi: consecutive days below / above the
                  !  thresholds before f_bleaf changes (Xu et al. 2016: 10).
-,phen_fbleaf_min(:)                                                           &
-                 ! l_phen_psi: lowest leaf biomass factor (0 = Xu et al.).
 ,shed_la50(:)                                                                 &
                  ! l_phen_fuse: plant water status (MPa) at which half the
                  !  full canopy is shed (LA50, Wolfe et al. 2016); unset
@@ -773,7 +771,11 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  ! l_phen_fuse: range of the plant water status (MPa) over
                  !  which the canopy goes from full to none.
 ,shed_fmin(:)                                                                 &
-                 ! l_phen_fuse: smallest share of the full canopy left (0-1).
+                 ! Smallest share of the full canopy any leaf shedding
+                 !  leaves (0-1): the drought (l_phen_psi, l_phen_fuse),
+                 !  heat (l_phen_heat) and damage (nsc_damage_response = 1)
+                 !  caps and phenol's drought leaf drop. 0 = only the
+                 !  floor of 0.01 every cap has.
 ,ctmax_1h(:)                                                                  &
                  ! l_phen_heat: leaf temperature (degC) at which half the
                  !  leaf area is lost (a damage of 1) in 1 hour;
@@ -807,8 +809,6 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  ! l_heat_acclim: growth temperature (degC) at which ctmax_1h
                  !  and tcrit_heat were measured; needed for each PFT with
                  !  ctmax_1h set.
-,shed_heat_fmin(:)                                                            &
-                 ! l_phen_heat: smallest share of the full canopy left (0-1).
                  !
                  ! MDK, 17/12/26
 ,phen_bb_doy(:)                                                               &
@@ -1439,11 +1439,10 @@ ALLOCATE( nsc_earlywood_mature_days(npft))   ! MDK, 17/11/26
 ALLOCATE( phen_psi_tlp(npft))
 ALLOCATE( phen_dfbleaf(npft))
 ALLOCATE( phen_ndays(npft))
-ALLOCATE( phen_fbleaf_min(npft))
 ALLOCATE( shed_la50(npft), shed_la_width(npft), shed_fmin(npft))
 ALLOCATE( ctmax_1h(npft), z_tdt(npft), tcrit_heat(npft))
 ALLOCATE( krep_ref(npft), krep_dec(npft), krep_t_hi(npft))
-ALLOCATE( shed_heat_sens(npft), shed_heat_fmin(npft), heat_loss_slope(npft))
+ALLOCATE( shed_heat_sens(npft), heat_loss_slope(npft))
 ALLOCATE( heat_acclim_slope(npft), heat_acclim_tref(npft))
 ALLOCATE( phen_bb_doy(npft))
 ALLOCATE( phen_bb_gdd(npft))
@@ -1532,7 +1531,6 @@ nsc_earlywood_mature_days(:) = 0.0   ! MDK, 17/11/26
 phen_psi_tlp(:) = -1.0e30
 phen_dfbleaf(:) = 0.05
 phen_ndays(:) = 10.0
-phen_fbleaf_min(:) = 0.0
 shed_la50(:) = -1.0e30
 shed_la_width(:) = 3.0
 shed_fmin(:) = 0.0
@@ -1543,7 +1541,6 @@ krep_ref(:) = 0.01
 krep_dec(:) = 10.0
 krep_t_hi(:) = 300.15
 shed_heat_sens(:) = 1.0
-shed_heat_fmin(:) = 0.0
 heat_loss_slope(:) = 1.0
 heat_acclim_slope(:) = 0.34
 heat_acclim_tref(:) = -1.0e30
@@ -1967,8 +1964,6 @@ WRITE(lineBuffer,*)' phen_dfbleaf = ',phen_dfbleaf
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' phen_ndays = ',phen_ndays
 CALL jules_print('pftparm',lineBuffer)
-WRITE(lineBuffer,*)' phen_fbleaf_min = ',phen_fbleaf_min
-CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' shed_la50 = ',shed_la50
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' shed_la_width = ',shed_la_width
@@ -1988,8 +1983,6 @@ CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' krep_t_hi = ',krep_t_hi
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' shed_heat_sens = ',shed_heat_sens
-CALL jules_print('pftparm',lineBuffer)
-WRITE(lineBuffer,*)' shed_heat_fmin = ',shed_heat_fmin
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' heat_loss_slope = ',heat_loss_slope
 CALL jules_print('pftparm',lineBuffer)
@@ -2826,6 +2819,13 @@ END IF
 !
 ! MDK, 09/11/26
 !-----------------------------------------------------------------------------
+! The floor of every leaf shedding cap.
+!
+! MDK, 18/12/26
+IF ( ANY( shed_fmin(1:npft) < 0.0 .OR. shed_fmin(1:npft) > 1.0 ) ) THEN
+  ERROR = 1
+  CALL ereport(routinename, ERROR, 'shed_fmin must be between 0 and 1')
+END IF
 IF ( l_phen_psi ) THEN
   IF ( .NOT. ANY( is_set( phen_psi_tlp(1:npft) ) ) ) THEN
     ERROR = -1
@@ -2836,11 +2836,6 @@ IF ( l_phen_psi ) THEN
             phen_psi_tlp(1:npft) >= 0.0 ) ) THEN
     ERROR = 1
     CALL ereport(routinename, ERROR, 'phen_psi_tlp must be negative (MPa)')
-  END IF
-  IF ( ANY( phen_fbleaf_min(1:npft) < 0.0 .OR.                                &
-            phen_fbleaf_min(1:npft) > 1.0 ) ) THEN
-    ERROR = 1
-    CALL ereport(routinename, ERROR, 'phen_fbleaf_min must be between 0 and 1')
   END IF
   IF ( ANY( phen_dfbleaf(1:npft) <= 0.0 .OR. phen_dfbleaf(1:npft) > 1.0 ) )   &
     THEN
@@ -2864,10 +2859,6 @@ IF ( l_phen_fuse ) THEN
   IF ( ANY( shed_la_width(1:npft) <= 0.0 ) ) THEN
     ERROR = 1
     CALL ereport(routinename, ERROR, 'shed_la_width must be positive (MPa)')
-  END IF
-  IF ( ANY( shed_fmin(1:npft) < 0.0 .OR. shed_fmin(1:npft) > 1.0 ) ) THEN
-    ERROR = 1
-    CALL ereport(routinename, ERROR, 'shed_fmin must be between 0 and 1')
   END IF
   WHERE ( is_set( shed_la50(1:npft) ) ) calc_rz_psi(1:npft) = .TRUE.
 END IF
@@ -2916,12 +2907,10 @@ IF ( l_phen_heat ) THEN
     CALL ereport(routinename, ERROR,                                           &
     'krep_t_hi is in K, not degC (e.g. 300.15)')
   END IF
-  IF ( ANY( shed_heat_sens(1:npft) < 0.0 .OR. shed_heat_sens(1:npft) > 1.0 )   &
-       .OR. ANY( shed_heat_fmin(1:npft) < 0.0 .OR.                             &
-                 shed_heat_fmin(1:npft) > 1.0 ) ) THEN
+  IF ( ANY( shed_heat_sens(1:npft) < 0.0 .OR.                                 &
+            shed_heat_sens(1:npft) > 1.0 ) ) THEN
     ERROR = 1
-    CALL ereport(routinename, ERROR,                                           &
-    'shed_heat_sens and shed_heat_fmin must be between 0 and 1')
+    CALL ereport(routinename, ERROR, 'shed_heat_sens must be between 0 and 1')
   END IF
   IF ( ANY( is_set( ctmax_1h(1:npft) ) .AND.                                  &
             tcrit_heat(1:npft) >= ctmax_1h(1:npft) ) ) THEN
