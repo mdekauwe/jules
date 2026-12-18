@@ -45,6 +45,8 @@ USE jules_vegetation_mod, ONLY: l_leaf_temp
 ! MDK, 08/12/26
 USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_off,           &
                                 vcmax_ontogeny_on
+USE jules_vegetation_mod, ONLY: leaf_turnover_model, leaf_turnover_fixed
+                                ! MDK, 18/12/26
 USE jules_vegetation_mod, ONLY: l_som_shared_stem
 USE jules_vegetation_mod, ONLY: l_ximpair_cav_water
 USE jules_vegetation_mod, ONLY: leaf_resp_model, leaf_resp_globresp
@@ -326,6 +328,16 @@ IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
   CALL add_to_list( 'vcmax_ont_phi', nvars, identifiers )
   CALL add_to_list( 'vcmax_ont_an', nvars, identifiers )
   CALL add_to_list( 'vcmax_ont_lai', nvars, identifiers )
+END IF
+
+! Leaf turnover in proportion to growth: the growth signal and the sum and
+! weight of its running yearly mean.
+!
+! MDK, 18/12/26
+IF ( leaf_turnover_model /= leaf_turnover_fixed ) THEN
+  CALL add_to_list( 'leaf_turn_sig', nvars, identifiers )
+  CALL add_to_list( 'leaf_turn_sum', nvars, identifiers )
+  CALL add_to_list( 'leaf_turn_wt', nvars, identifiers )
 END IF
 
 ! TRIFFID's period timer and the accumulators that drive the next TRIFFID

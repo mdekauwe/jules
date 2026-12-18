@@ -60,6 +60,7 @@ USE phen_budburst_mod, ONLY: phen_bb_on, phen_bb_blocked, phen_bb_day,         &
 USE phen_budburst_mod, ONLY: phen_sen_committed, phen_sen_phen0
 USE pftparm, ONLY: phen_sen_fall_days
 USE pftparm, ONLY: shed_fmin   ! MDK, 18/12/26
+USE leaf_turnover_growth_mod, ONLY: ltg_factor   ! MDK, 18/12/26
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -146,6 +147,11 @@ LOGICAL :: l_sen_fall
 
 LOGICAL :: l_drop_cold
     ! leaf_lit applied the cold leaf drop since the last call.
+    ! MDK, 18/12/26
+
+REAL(KIND=real_jlslsm) :: g_leaf_bg
+    ! Background leaf turnover rate (/360days): g_leaf, times the growth
+    ! factor of leaf_turnover_model (1 when it is 0).
     ! MDK, 18/12/26
 
 REAL(KIND=real_jlslsm) :: drop_floor
@@ -256,6 +262,12 @@ DO j = 1,veg_pts
   l_drop_cold          = shed_cold_steps(l,n) > 0.5
   shed_cold_steps(l,n) = 0.0
 
+  ! Background leaf turnover, spread in proportion to growth with
+  ! leaf_turnover_model = 1 or 2 (leaf_turnover_growth_mod). The leaf drop
+  ! test below stays on g_leaf.
+  ! MDK, 18/12/26
+  g_leaf_bg = g_leaf(l) * ltg_factor(l, n)
+
   IF (l_sen_fall) THEN
     IF (phen_sen_phen0(l,n) < 0.0) phen_sen_phen0(l,n) = phen(l)
     dphen          = -dtime_phen * 360.0 * phen_sen_phen0(l,n)                &
@@ -290,7 +302,7 @@ DO j = 1,veg_pts
     ! to the leaf turnover.
     dphen          = -dtime_phen * g_grow(n)
     dphen          = MAX(dphen,(phen_max(l) - phen(l)))
-    g_leaf_phen(l) = MAX(phen(l) * g_leaf(l), -dphen / dtime_phen)
+    g_leaf_phen(l) = MAX(phen(l) * g_leaf_bg, -dphen / dtime_phen)
     ! In the nitrogen scheme g_leaf_phen tracks the net change in phen, as
     ! in the other two branches.
     !
@@ -307,7 +319,7 @@ DO j = 1,veg_pts
   ELSE
     dphen          = dtime_phen * g_grow(n) * (phen_max(l) - phen(l))
     dphen          = MIN(dphen,(phen_max(l) - phen(l)))
-    g_leaf_phen(l) = phen(l) * g_leaf(l)
+    g_leaf_phen(l) = phen(l) * g_leaf_bg
 
     ! Budburst gate (phen_bb_doy or phen_bb_gdd): no regrowth while dormant
     ! or before this year's budburst.

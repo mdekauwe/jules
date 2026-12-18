@@ -1591,6 +1591,24 @@ REAL(KIND=real_jlslsm) ::                                                      &
   ! gain mature faster.
   vcmax_ont_an_ref = 3.5
 
+! Leaf turnover in proportion to growth (leaf_turnover_growth_mod, phenol):
+! the background leaf turnover phen * g_leaf is spread through the year in
+! proportion to a growth signal over its running yearly mean, so the
+! yearly turnover stays near g_leaf_0. Needs l_phenol and dynamic TRIFFID.
+!
+! MDK, 18/12/26
+INTEGER, PARAMETER ::                                                          &
+  ! The background turnover at the rate phenol sets (g_leaf).
+  leaf_turnover_fixed = 0,                                                     &
+  ! In proportion to the PFT's GPP.
+  leaf_turnover_gpp = 1,                                                       &
+  ! In proportion to the NSC store's release for growth (l_triffid_nsc).
+  leaf_turnover_store = 2
+
+INTEGER ::                                                                     &
+  ! Chosen option (values above).
+  leaf_turnover_model = leaf_turnover_fixed
+
 !-----------------------------------------------------------------------------
 ! Single namelist definition for UM and standalone
 !-----------------------------------------------------------------------------
@@ -1640,7 +1658,7 @@ NAMELIST  / jules_vegetation/                                                  &
     act_j_coef, act_v_coef,                                                    &
     n_alloc_jmax, n_alloc_vcmax, n_day_photo_acclim,                           &
     vcmax_ontogeny, vcmax_ont_an_days, vcmax_ont_m, vcmax_ont_cn,              &
-    vcmax_ont_resorb, vcmax_ont_an_ref, l_vcmax_ont_sen,                       &
+    vcmax_ont_resorb, vcmax_ont_an_ref, l_vcmax_ont_sen, leaf_turnover_model,  &
     stanton_leaf, photo_acclim_model, photo_act_model, photo_jv_model,         &
     photo_model, stomata_model, l_spec_veg_z0, l_limit_canhc,                  &
 ! Not used in the UM yet
@@ -2743,6 +2761,39 @@ IF ( l_vcmax_ont_sen .AND. vcmax_ontogeny /= vcmax_ontogeny_on ) THEN
                'l_vcmax_ont_sen requires vcmax_ontogeny = 1')
 END IF
 
+! Leaf turnover in proportion to growth: the signal is set at TRIFFID steps
+! and acts in phenol. With l_nitrogen phenol sets the leaf litter from the
+! change in phen alone, which would leave out the scaling.
+! MDK, 18/12/26
+SELECT CASE ( leaf_turnover_model )
+CASE ( leaf_turnover_fixed )
+  ! Nothing to check.
+CASE ( leaf_turnover_gpp, leaf_turnover_store )
+  IF ( .NOT. l_phenol .OR. .NOT. l_triffid .OR. l_trif_eq ) THEN
+    errcode = 101
+    CALL ereport("check_jules_vegetation", errcode,                            &
+                 'leaf_turnover_model = 1 or 2 requires l_phenol and ' //      &
+                 'dynamic TRIFFID (l_triffid, not l_trif_eq)')
+  END IF
+
+  IF ( leaf_turnover_model == leaf_turnover_store .AND.                        &
+       .NOT. l_triffid_nsc ) THEN
+    errcode = 101
+    CALL ereport("check_jules_vegetation", errcode,                            &
+                 'leaf_turnover_model = 2 requires l_triffid_nsc')
+  END IF
+
+  IF ( l_nitrogen ) THEN
+    errcode = 101
+    CALL ereport("check_jules_vegetation", errcode,                            &
+                 'leaf_turnover_model = 1 or 2 does not work with l_nitrogen')
+  END IF
+CASE DEFAULT
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'Invalid value given for leaf_turnover_model')
+END SELECT
+
 ! The ontogeny's marginal gain raises Jmax and Vcmax by the same factor;
 ! Johnson-Berry holds Vqmax, a nonlinear function of Jmax, in jmax.
 ! MDK, 11/12/26
@@ -3442,6 +3493,9 @@ IF ( vcmax_ontogeny /= vcmax_ontogeny_off ) THEN
   CALL jules_print('jules_vegetation_mod',lineBuffer)
 END IF
 
+WRITE(lineBuffer,*) ' leaf_turnover_model = ',leaf_turnover_model
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+
 WRITE(lineBuffer,*) ' stomata_model = ',stomata_model
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3491,7 +3545,7 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 3
-INTEGER, PARAMETER :: n_int = 31
+INTEGER, PARAMETER :: n_int = 32
                                   ! The INTEGER items of my_namelist.
 INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
                                   ! The REAL items: 28 scalars and the five
@@ -3533,6 +3587,7 @@ TYPE :: my_namelist
   INTEGER :: photo_act_model
   INTEGER :: photo_jv_model
   INTEGER :: vcmax_ontogeny   ! MDK, 08/12/26
+  INTEGER :: leaf_turnover_model   ! MDK, 18/12/26
   INTEGER :: photo_model
   INTEGER :: stomata_model
   REAL(KIND=real_jlslsm) :: frac_min
@@ -3677,6 +3732,7 @@ IF (mype == 0) THEN
   my_nml % photo_act_model = photo_act_model
   my_nml % photo_jv_model     = photo_jv_model
   my_nml % vcmax_ontogeny = vcmax_ontogeny   ! MDK, 08/12/26
+  my_nml % leaf_turnover_model = leaf_turnover_model   ! MDK, 18/12/26
   my_nml % photo_model     = photo_model
   my_nml % stomata_model   = stomata_model
   my_nml % frac_min        = frac_min
@@ -3819,6 +3875,7 @@ IF (mype /= 0) THEN
   photo_act_model = my_nml % photo_act_model
   photo_jv_model     = my_nml % photo_jv_model
   vcmax_ontogeny = my_nml % vcmax_ontogeny   ! MDK, 08/12/26
+  leaf_turnover_model = my_nml % leaf_turnover_model   ! MDK, 18/12/26
   photo_model     = my_nml % photo_model
   stomata_model   = my_nml % stomata_model
   frac_min        = my_nml % frac_min

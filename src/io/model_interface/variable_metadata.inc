@@ -11410,3 +11410,59 @@ DATA metadata(878) / var_metadata(                                             &
 ! Units
     "1"                                                                        &
   ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_turn_sig (leaf_turnover_model)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(879) / var_metadata(                                             &
+! String identifier
+    'leaf_turn_sig',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Growth turnover: growth signal for this TRIFFID period",                  &
+! Units
+    "kg m-2 (360 days)-1"                                                      &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_turn_sum (leaf_turnover_model)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(880) / var_metadata(                                             &
+! String identifier
+    'leaf_turn_sum',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Growth turnover: running yearly sum of the growth signal",                &
+! Units
+    "kg m-2 (360 days)-1"                                                      &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_turn_wt (leaf_turnover_model)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(881) / var_metadata(                                             &
+! String identifier
+    'leaf_turn_wt',                                                            &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Growth turnover: weight of the running yearly sum",                       &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_turn_fac (leaf_turnover_model)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(882) / var_metadata(                                             &
+! String identifier
+    'leaf_turn_fac',                                                           &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Growth turnover: factor on the background leaf turnover",                 &
+! Units
+    "1"                                                                        &
+  ) /

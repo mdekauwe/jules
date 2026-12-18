@@ -69,6 +69,8 @@ USE xylem_impairment_seg_state_mod, ONLY: ximpair_seg_state_alloc,             &
 USE triffid_hydmort_mod, ONLY: hydmort_alloc, hydmort_pref, hydmort_dead_pft,  &
     hydmort_plc_peak
 USE vcmax_ontogeny_mod, ONLY: vont_alloc, vont_phi, vont_an, vont_lai
+USE leaf_turnover_growth_mod, ONLY: ltg_alloc, ltg_sig, ltg_sum, ltg_wt
+                                    ! MDK, 18/12/26
 
 USE model_grid_mod, ONLY:                                                      &
   global_land_pts, grid_area_ij, latitude, longitude, l_coord_latlon,          &
@@ -391,6 +393,26 @@ DO i = 1,nvars
     CALL vont_alloc( land_pts )
     DO n = 1,npft
       CALL gather_land_field(vont_lai(:,n), global_data_2d(:,n))
+    END DO
+
+  ! Leaf turnover in proportion to growth.
+  ! MDK, 18/12/26
+  CASE ( 'leaf_turn_sig' )
+    CALL ltg_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(ltg_sig(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_turn_sum' )
+    CALL ltg_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(ltg_sum(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_turn_wt' )
+    CALL ltg_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(ltg_wt(:,n), global_data_2d(:,n))
     END DO
 
   CASE ( 'years_since_harvest' )
@@ -1633,7 +1655,8 @@ DO i = 1,nvars
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
-           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai' )
+           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai',                   &
+           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt' )
       CALL file_write_var(FILE, var_ids(i), global_data_2d(:,1:npft))
 
     CASE ( 'cropdvi', 'croprootc', 'cropharvc', 'cropreservec',                &

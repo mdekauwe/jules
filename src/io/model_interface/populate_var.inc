@@ -62,6 +62,8 @@ USE xylem_impairment_seg_state_mod, ONLY: ximpair_seg_state_alloc,             &
 USE triffid_hydmort_mod, ONLY: hydmort_alloc, hydmort_pref, hydmort_dead_pft,  &
     hydmort_plc_peak
 USE vcmax_ontogeny_mod, ONLY: vont_alloc, vont_phi, vont_an, vont_lai
+USE leaf_turnover_growth_mod, ONLY: ltg_alloc, ltg_sig, ltg_sum, ltg_wt
+                                    ! MDK, 18/12/26
 
 USE ancil_info, ONLY:                                                          &
   dim_cslayer, land_pts, nsurft, nsoilt
@@ -2108,6 +2110,34 @@ CASE ( 'vcmax_ont_lai' )
     CALL cube_get_data(cube_land, vont_lai(:,:))
   ELSE
     vont_lai(:,:) = const_val
+  END IF
+
+! MDK, 18/12/26
+CASE ( 'leaf_turn_sig' )
+  CALL ltg_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, ltg_sig(:,:))
+  ELSE
+    ltg_sig(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_turn_sum' )
+  CALL ltg_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, ltg_sum(:,:))
+  ELSE
+    ltg_sum(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_turn_wt' )
+  CALL ltg_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, ltg_wt(:,:))
+  ELSE
+    ltg_wt(:,:) = const_val
   END IF
 
 CASE ( 'ximpair_lock' )

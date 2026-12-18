@@ -149,6 +149,8 @@ USE jules_vegetation_mod, ONLY: l_veg_compete, l_ht_compete,                   &
 ! MDK, 17/10/26
 USE triffid_nsc_mod, ONLY: triffid_nsc_store, triffid_nsc_area, nsc_dc_pft
 USE triffid_nsc_mod, ONLY: nsc_repair_claim   ! MDK, 04/11/26
+USE jules_vegetation_mod, ONLY: leaf_turnover_model, leaf_turnover_fixed
+USE leaf_turnover_growth_mod, ONLY: ltg_update   ! MDK, 18/12/26
 USE triffid_nsc_mod, ONLY: nsc_set_sapwood_share   ! MDK, 04/11/26
 USE triffid_nsc_mod, ONLY: triffid_nsc_ring_renewal   ! MDK, 25/10/26
 USE xylem_impairment_memory_mod, ONLY: ximpair_dilute_area   ! MDK, 25/10/26
@@ -709,6 +711,18 @@ END DO  !  PFTs
 IF ( l_triffid_nsc ) THEN
   CALL triffid_nsc_store( land_pts, trif_pts, trif_index, r_gamma,             &
                           leafc_pft, rootc_pft, npp )
+END IF
+
+!-----------------------------------------------------------------------------
+! Leaf turnover in proportion to growth (leaf_turnover_model = 1 or 2): the
+! growth signal for the coming period, GPP over the last period or the
+! store's release (npp after the store step), and its yearly mean.
+!
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+IF ( leaf_turnover_model /= leaf_turnover_fixed ) THEN
+  CALL ltg_update( land_pts, trif_pts, trif_index, r_gamma, gpp_pft_acc,       &
+                   npp )
 END IF
 
 !-----------------------------------------------------------------------------

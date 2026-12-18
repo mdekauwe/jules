@@ -244,12 +244,13 @@ IF ( is_master_task() ) THEN
              TRIM(identifiers(i)) // " is not in the dump: TRIFFID steps " //  &
              "count from the restart (restart not exact).")
         CASE ( 'vopt_jv', 'vopt_tsince', 'vopt_asum', 'vcmax_ont_phi',        &
-               'vcmax_ont_an', 'vcmax_ont_lai' )
-          ! Optimal capacity and Vcmax ontogeny state: dumps written
-          ! without it start from the PFT values (J25:V25), empty means
-          ! and mature photosynthetic N.
+               'vcmax_ont_an', 'vcmax_ont_lai', 'leaf_turn_sig',               &
+               'leaf_turn_sum', 'leaf_turn_wt' )
+          ! Optimal capacity, Vcmax ontogeny and growth turnover state:
+          ! dumps written without it start from the PFT values (J25:V25),
+          ! empty means, mature photosynthetic N and no growth signal.
           !
-          ! MDK, 06/12/26
+          ! MDK, 18/12/26
           CALL log_warn("read_dump_shared",                                    &
              TRIM(identifiers(i)) // " is not in the dump so starts " //       &
              "from its defaults (restart not exact).")

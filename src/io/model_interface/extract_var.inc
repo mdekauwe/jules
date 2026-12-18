@@ -88,6 +88,8 @@ USE jules_vegetation_mod, ONLY: l_ximpair_seg_memory
 USE pftparm, ONLY: seg_kfac, seg_rel_k
 USE vcmax_ontogeny_mod, ONLY: vont_phi, vont_an, vont_lai, vont_syn,           &
                               vont_cost
+USE leaf_turnover_growth_mod, ONLY: ltg_sig, ltg_sum, ltg_wt, ltg_factor
+                                    ! MDK, 18/12/26
 USE xylem_hydraulics_CW_jls_mod, ONLY: xylem_f
 USE xylem_impairment_mod, ONLY: leaf_conductance_impaired_jls
 USE jules_vegetation_mod, ONLY: xylem_impairment_none
@@ -3937,6 +3939,34 @@ CASE ( 'vcmax_ont_an' )
 CASE ( 'vcmax_ont_lai' )
   workspace_pft(:,:) = 0.0
   IF ( ALLOCATED(vont_lai) ) workspace_pft(:,:) = vont_lai
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+! MDK, 18/12/26
+CASE ( 'leaf_turn_sig' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(ltg_sig) ) workspace_pft(:,:) = ltg_sig
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_turn_sum' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(ltg_sum) ) workspace_pft(:,:) = ltg_sum
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_turn_wt' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(ltg_wt) ) workspace_pft(:,:) = ltg_wt
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_turn_fac' )
+  DO n = 1,npft
+    DO l = 1,land_pts
+      workspace_pft(l,n) = ltg_factor(l, n)
+    END DO
+  END DO
   cube_land = cube_from_array(workspace_pft)
   cube = map_from_land(cube_land)
 

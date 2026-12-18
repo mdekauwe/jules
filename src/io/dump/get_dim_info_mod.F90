@@ -189,7 +189,8 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'store_q', 'store_e_prev',                                          &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
-           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai' )
+           'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai',                   &
+           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt' )
   ndims = 2
   dim_names(1:ndims) = [ land_dim_name, pft_dim_name ]
   dim_sizes(1:ndims) = [ global_land_pts, npft ]
