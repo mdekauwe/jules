@@ -2195,7 +2195,7 @@ END SUBROUTINE stom_opt_profit_max_select
 ! returned too (rd_g), so the gross photosynthesis A + Rd is that of the
 ! same leaf temperature.
 !
-! MDK, 12/12/26
+! MDK, 18/12/26
 !-----------------------------------------------------------------------------
 SUBROUTINE stom_opt_bounded_search(                                            &
 ! IN
@@ -4031,13 +4031,16 @@ CONTAINS
   END SUBROUTINE store_best
 
   ! The dark respiration inside A at candidate ci: with a per-candidate leaf
-  ! temperature, Rd at
-  ! the candidate's own leaf temperature (state_at_leaf_temp, the same
-  ! evaluation the search made at ci); rd otherwise. The evaluation state
-  ! (al_ev, gl_ev, el_ev, al_no_nsl_ev) is kept.
+  ! temperature, Rd at the candidate's own leaf temperature, from the same
+  ! evaluation the search made at ci; rd otherwise. With the nonstomatal
+  ! limitation (l_som_nsl, and CAP) that is the limited leaf (eval_ci),
+  ! which transpires less and is warmer than the unlimited one. The
+  ! evaluation state (*_ev, last_ci) is kept.
   REAL(KIND=real_jlslsm) FUNCTION rd_at_ci(ci)
   REAL(KIND=real_jlslsm), INTENT(IN) :: ci
   REAL(KIND=real_jlslsm) :: s_al, s_gl, s_el, s_al0
+  REAL(KIND=real_jlslsm) :: s_psi, s_kl, s_khc, s_psi_hc, s_ci
+  LOGICAL :: s_ok
   rd_at_ci = rd(l)
   l_ltc_pt = .FALSE.
   IF ( l_ltc ) l_ltc_pt = ltc_b(l) > 0.0
@@ -4046,7 +4049,25 @@ CONTAINS
   s_gl  = gl_ev
   s_el  = el_ev
   s_al0 = al_no_nsl_ev
-  CALL state_at_leaf_temp(ci, 1.0_real_jlslsm)
+
+  IF ( l_som_nsl ) THEN
+    s_psi    = psi_ev
+    s_kl     = kl_ev
+    s_khc    = khc_ev
+    s_psi_hc = psi_hc_ev
+    s_ok     = l_ok_ev
+    s_ci     = last_ci
+    CALL eval_ci(ci)
+    psi_ev    = s_psi
+    kl_ev     = s_kl
+    khc_ev    = s_khc
+    psi_hc_ev = s_psi_hc
+    l_ok_ev   = s_ok
+    last_ci   = s_ci
+  ELSE
+    CALL state_at_leaf_temp(ci, 1.0_real_jlslsm)
+  END IF
+
   rd_at_ci     = rd_ev
   al_ev        = s_al
   gl_ev        = s_gl
