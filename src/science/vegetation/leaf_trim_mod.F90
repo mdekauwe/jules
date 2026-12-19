@@ -9,20 +9,11 @@ MODULE leaf_trim_mod
 !
 !   a_b = A_gross - R_d        (mol CO2 m-2 leaf s-1)
 !
-! is worked out by the canopy code in sf_stom (-R_d in the dark):
 !   - two-leaf canopy (can_rad_mod = 7): the mean leaf of the lowest of the
 !     radiation scheme's ilayers layers,
 !
 !       a_b = f_sun * a_sun + (1 - f_sun) * a_shd,
 !
-!     f_sun the layer's sunlit fraction. Each class's absorbed PAR is the
-!     layer's for that class. Their N, and so Vcmax, Jmax and Rd, is the
-!     top leaf's times
-!
-!       exp(-knl * (ilayers - 1) * dL),
-!
-!     dL the leaf area of a layer: the N at the top of the layer, as
-!     can_rad_mod = 6 does. Temperature and ci are each class's.
 !   - multilayer canopy (can_rad_mod = 5, 6): the mean leaf of the lowest
 !     layer, f_sun * a_sun + (1 - f_sun) * a_shd, its sunlit and shaded
 !     leaves as the canopy works them out.
@@ -30,7 +21,9 @@ MODULE leaf_trim_mod
 ! While the canopy is in leaf (LAI >= lai_in_leaf_min) a_b is added up over
 ! a year:
 !
-!   G = sum of a_b * dt * 0.012        (kg C m-2 leaf per year)
+!   G = sum of a_b * dt * kg_c_per_mol        (kg C m-2 leaf per year)
+!
+! with dt the time step (s) and kg_c_per_mol = 0.012 kg C per mole of CO2.
 !
 ! The year runs from one budburst to the next for PFTs with budburst
 ! (phen_bb_doy or phen_bb_gdd set), and otherwise ends in the local
@@ -39,18 +32,20 @@ MODULE leaf_trim_mod
 !
 ! At the year's end G is compared with what a leaf costs a year,
 !
-!   C = c_leaf * (1 + r_grow) / life,
+!   C = c_leaf * (1 + r_grow) / lifespan,
 !
 ! with c_leaf the leaf carbon per unit leaf area (lma * cmass with
-! l_trait_phys, else sigl) and r_grow the growth respiration. life is the
-! leaf's life in years: 1 for PFTs with budburst, and for any PFT whose
-! canopy was in leaf for less than 90 % of the year (its leaves were all
-! dropped), and otherwise the life from g_leaf_0 (the share of the leaves
-! turned over in 360 days), at least one year.
+! l_trait_phys, else sigl) and r_grow the growth respiration. lifespan (years):
+! 1 for PFTs with budburst, and for any PFT whose canopy was in leaf for less
+! than 90 % of the year (its leaves were all dropped), and otherwise the life
+! from g_leaf_0 (the share of the leaves turned over in 360 days), at least one
+! year.
 !
-! With leaf_trim_model = 2 the share of the full canopy allowed, f, then
-! moves. With leaf_trim_step_model = 0 it moves by a fixed step,
-! leaf_trim_inc:
+! At each year's end (leaf_trim_model = 2), if the bottom leaves did not
+! pay for themselves (G < C) the canopy is trimmed; if they did (G > C) it
+! is allowed to grow back. The canopy kept is f times the full canopy, with
+! f = 1 at the start. With leaf_trim_step_model = 0, f moves by a fixed
+! step, leaf_trim_inc:
 !
 !   G < C: f = MAX(f - leaf_trim_inc, shed_fmin)
 !   G > C: f = MIN(f + leaf_trim_inc, 1)
@@ -64,40 +59,38 @@ MODULE leaf_trim_mod
 ! (m2 m-2), and f moves by dL / L_bal, L_bal TRIFFID's balanced LAI, within
 ! shed_fmin and 1.
 !
-! f caps the phenological state like the drought caps of leaf_shed_mod:
-! leaves above it are shed, and their regrowth is paid from the store. With
-! l_leaf_trim_store the store's leaf flush (triffid_nsc_mod) also pays only
-! for the share f of the canopy; the rest stays in the store. A thinner
-! canopy lets more light reach its lowest leaves, so the trimming stops
-! where they pay their way.
+! f caps the phenology like the drought caps in leaf_shed_mod: leaves
+! above it are shed, and the store pays for their regrowth. With
+! l_leaf_trim_store the store's spring flush (triffid_nsc_mod) also pays
+! only for f of the canopy. A thinner canopy lets more light reach its
+! lowest leaves, so trimming stops where they pay their way.
 !
 ! A year shorter than days_year_min (the part year after a cold start) is
-! not judged. A year with fewer than days_in_leaf_min days in leaf gives no
-! test of the lowest leaves, and f moves up by leaf_trim_inc. With
-! leaf_trim_model = 1, G is only written out.
+! not judged. If the canopy was in leaf for fewer than days_in_leaf_min
+! days, f moves up by leaf_trim_inc. With leaf_trim_model = 1, G is only
+! written out.
 !
-! This is the bottom-layer test of SDGVM. Woodward et al. (1995, Eq. 52)
-! keep LAI only as high as lets the bottom leaf layer n gain carbon over
-! the year,
+! This is SDGVM's bottom-layer test. Woodward et al. (1995, Eq. 52) keep
+! LAI only as high as lets the bottom leaf layer n gain carbon over the
+! year:
 !
 !   integral (A_n - R_n) dt > 0.
 !
-! SDGVM's phenology compares, at budburst, the sum over the last 360 days
-! with the yearly cost of a leaf, its carbon times 1.25 for growth
-! respiration, spread over its life and at least one year, as C does here
-! (SDGVM's "canopy optimisation correction" of 1.5 on the cost makes its
-! leaf carbon, held as 1 / (18 SLA) with SLA per gram of carbon, the
-! leaf's moles of carbon, 1 / (12 SLA)). SDGVM sets the store carbon spent
-! on the next spring's leaves (leaf_trim_step_model = 1 with
-! l_leaf_trim_store). Departures from SDGVM:
-!   - The default step is fixed, the rule of the canopy trimming of FATES
-!     (step 0.03).
-!   - The share f caps the canopy the phenology grows; TRIFFID's balanced
-!     LAI and leaf carbon are not changed.
-!   - Evergreen PFTs are judged at a winter year end.
+! At budburst SDGVM compares the sum over the last 360 days with the
+! yearly cost of a leaf: its carbon times 1.25 for growth respiration,
+! spread over its life (at least one year), the same as C here. SDGVM's
+! factor of 1.5 on the cost, its "canopy optimisation correction", turns
+! its leaf carbon, held as 1 / (18 SLA), into the leaf's moles of carbon,
+! 1 / (12 SLA). The surplus sets the store carbon spent on next spring's
+! leaves (here leaf_trim_step_model = 1 with l_leaf_trim_store).
+! Differences from SDGVM:
+!   - The default step is fixed (0.03), as in the canopy trimming of FATES.
+!   - f caps the phenology; TRIFFID's balanced LAI and leaf carbon are not
+!     changed.
+!   - Evergreens are judged at a winter year end.
 !   - SDGVM's bottom layer is the last whole unit of LAI, and its sum is
-!     reset when LAI <= 1; here it is the lowest layer of the canopy
-!     scheme, added up while LAI >= lai_in_leaf_min.
+!     reset when LAI <= 1; here it is the canopy scheme's lowest layer,
+!     summed while LAI >= lai_in_leaf_min.
 !
 ! Reference
 ! ---------
@@ -174,8 +167,9 @@ trim_anet(:,:)      = 0.0
 END SUBROUTINE leaf_trim_alloc
 
 !-----------------------------------------------------------------------------
-! The net photosynthesis of one class of bottom leaves of PFT ft this time
-! step, from its photosynthesis inputs per unit leaf area (as for
+! The net photosynthesis of the sunlit or the shaded leaves of the bottom
+! layer of PFT ft this time step (sf_stom calls it for each and combines
+! them), from their photosynthesis inputs per unit leaf area (as for
 ! stom_opt_mod), with the model's own leaf_net_photo, into trim_anet (kg C
 ! m-2 leaf s-1). In the dark, or with ci at or below the compensation
 ! point, it is -rd. 0 where the canopy is not in leaf.
@@ -280,14 +274,11 @@ DO m = 1,veg_pts
 
 END DO
 
-! The year's end. With budburst it is the first step that finds budburst
-! (phen_bb_day >= 0) set after the year started: phen_bb_update runs after
-! this routine, so that can be the first step of the next day. Otherwise
-! it is the year's last time step: the last day of December (latitudes
-! >= 0) or of June (south of the equator), and the step that ends at
-! midnight (current_time%time is the seconds into the day at the start of
-! the step; half a second spare for rounding). Without the latitudes of
-! the land points every point ends its year in December.
+! When does the year end?
+!   - With budburst: at the first step after budburst. Budburst is set
+!     after this routine runs, so this can fall on the next day.
+!   - Otherwise: at the last step of 31 December (northern hemisphere) or
+!     30 June (southern hemisphere). Points with no latitude use December.
 l_bb = phen_bb_on(ft) .AND. leaf_trim_when == leaf_trim_when_pft
 mon  = current_time%month
 doy  = day_of_year(current_time%year, mon, current_time%day, l_360, l_leap)
@@ -356,8 +347,10 @@ END DO
 END SUBROUTINE leaf_trim_step
 
 !-----------------------------------------------------------------------------
-! The share of the full canopy allowed at point l for PFT n (0.01-1): 1
-! unless leaf_trim_model = 2.
+! The fraction of its full canopy that PFT n may keep at land point l
+! (0.01 to 1). leaf_shed_mod caps the phenology with it: leaves above this
+! fraction are shed. Returns 1 (keep the full canopy) unless
+! leaf_trim_model = 2.
 !-----------------------------------------------------------------------------
 FUNCTION trim_cap( l, n ) RESULT( f_cap )
 
