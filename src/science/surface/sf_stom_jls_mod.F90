@@ -7589,14 +7589,9 @@ SUBROUTINE vcmax_psi_factor( ft, land_pts, veg_pts, veg_index, psi_rz,         &
 !    (2022, New Phytol. 233: 639-654, Eqn 3b), f = 1 - psi_leaf / psi_0,
 !    with two changes: the driver is the root-zone (predawn) psi, not the
 !    leaf psi of each stomatal choice, and psi_0 is the turgor loss point.
-!    f is then fixed within a timestep and is not a cost in the stomatal
-!    optimisation: like the logistic, it is an empirical reduction of
-!    capacity as the soil dries. f is below 1 at any psi below 0, so Vcmax25
-!    is the capacity at psi = 0.
+!    f is then fixed within a timestep.
 !
-! Both shapes have a floor and a lag in recovery. Without them f
-! falls towards 0 in drought, which takes GPP to about 0, and capacity comes
-! back in the timestep of the first rain.
+! Both shapes have a floor and a lag in recovery.
 !
 !   1. A floor, fmin (psi_vcmax_fmin, 0 by default):
 !
@@ -7611,10 +7606,7 @@ SUBROUTINE vcmax_psi_factor( ft, land_pts, veg_pts, veg_index, psi_rz,         &
 !      and 90 % after about 11 days. The 5 days is a choice between two
 !      known speeds of repair: fast reversible changes (Rubisco
 !      activation, mesophyll conductance) take hours to days, and making
-!      new protein takes a week or more. The lagged
-!      factor is kept in sf_stom_state_mod and written to the dump
-!      (fvcmax_psi_state), so a restart carries on from it. A run started
-!      without it starts at f_vcmax_down.
+!      new protein takes a week or more.
 !
 ! MDK, 19/12/26
 
