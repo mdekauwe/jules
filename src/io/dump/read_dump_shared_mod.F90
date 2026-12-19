@@ -220,6 +220,13 @@ IF ( is_master_task() ) THEN
           CALL log_warn("read_dump_shared",                                    &
              "rivers_outflow_rp is not in the dump so will be initialised " // &
              "to zero.")
+        CASE ( 'sthu_exact', 'sthf_exact' )
+          ! Dumps written without them: freeze_soil splits smcl.
+          !
+          ! MDK, 18/12/26
+          CALL log_warn("read_dump_shared",                                    &
+             TRIM(identifiers(i)) // " is not in the dump so soil water " //   &
+             "is split by freeze_soil (restart exact only to rounding).")
         CASE ( 'smcl' )
           ! Dumps written without smcl: smcl is rebuilt from sthuf.
           !
@@ -245,10 +252,13 @@ IF ( is_master_task() ) THEN
              "count from the restart (restart not exact).")
         CASE ( 'vopt_jv', 'vopt_tsince', 'vopt_asum', 'vcmax_ont_phi',        &
                'vcmax_ont_an', 'vcmax_ont_lai', 'leaf_turn_sig',               &
-               'leaf_turn_sum', 'leaf_turn_wt' )
-          ! Optimal capacity, Vcmax ontogeny and growth turnover state:
-          ! dumps written without it start from the PFT values (J25:V25),
-          ! empty means, mature photosynthetic N and no growth signal.
+               'leaf_turn_sum', 'leaf_turn_wt', 'leaf_trim_anet_sum',          &
+               'leaf_trim_time_leaf', 'leaf_trim_share', 'leaf_trim_time',     &
+               'leaf_trim_anet_yr' )
+          ! Optimal capacity, Vcmax ontogeny, growth turnover and leaf
+          ! trimming state: dumps written without it start from the PFT
+          ! values (J25:V25), empty means and sums, mature photosynthetic N,
+          ! no growth signal and the full canopy.
           !
           ! MDK, 18/12/26
           CALL log_warn("read_dump_shared",                                    &
@@ -273,6 +283,7 @@ IF ( is_master_task() ) THEN
                'phen_nlow', 'phen_nhigh', 'phen_fbleaf',                       &
                'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',         &
                'heat_dam', 'heat_live', 'phen_shed_debt',                      &
+               'shed_cold_steps',                                              &
                'nsc_regrow_acc', 'hydmort_pref', 'hydmort_dead',               &
                'hydmort_plc_peak' )
           ! TRIFFID store state: dumps written without the store.

@@ -46,6 +46,8 @@ USE triffid_nsc_mod, ONLY: nsc_pft, nsc_npp_mean, nsc_npp_wt, nsc_load_pft,    &
 USE leaf_shed_mod, ONLY: phen_nlow, phen_nhigh, phen_fbleaf, shed_f_psi,      &
     shed_nup, shed_psi_pd, shed_psi_md, shed_psi_plant, heat_dam_pft,          &
     phen_shed_debt, phen_max_pft, phen_regrow_c, heat_live   ! MDK, 17/12/26
+USE leaf_trim_mod, ONLY: trim_anet_sum, trim_time_leaf, trim_time,             &
+                         trim_share, trim_anet_yr, trim_anet
 USE triffid_nsc_mod, ONLY: nsc_xylem_prod_pft, nsc_xylem_renew_pft
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
 USE triffid_nsc_mod, ONLY: nsc_net_wood_growth
@@ -4096,6 +4098,43 @@ CASE ( 'heat_dam' )
 CASE ( 'heat_live' )
   workspace_pft(:,:) = 1.0
   IF ( ALLOCATED(heat_live) ) workspace_pft(:,:) = heat_live
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+! MDK, 19/12/26
+CASE ( 'leaf_trim_anet_sum' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(trim_anet_sum) ) workspace_pft(:,:) = trim_anet_sum
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_trim_time_leaf' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(trim_time_leaf) ) workspace_pft(:,:) = trim_time_leaf
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_trim_share' )
+  workspace_pft(:,:) = 1.0
+  IF ( ALLOCATED(trim_share) ) workspace_pft(:,:) = trim_share
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_trim_anet_yr' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(trim_anet_yr) ) workspace_pft(:,:) = trim_anet_yr
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_trim_time' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(trim_time) ) workspace_pft(:,:) = trim_time
+  cube_land = cube_from_array(workspace_pft)
+  cube = map_from_land(cube_land)
+
+CASE ( 'leaf_trim_anet' )
+  workspace_pft(:,:) = 0.0
+  IF ( ALLOCATED(trim_anet) ) workspace_pft(:,:) = trim_anet
   cube_land = cube_from_array(workspace_pft)
   cube = map_from_land(cube_land)
 

@@ -39,7 +39,9 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt,
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
     shed_f_psi, shed_nup, shed_psi_pd, shed_psi_md, heat_dam_pft,              &
-    phen_shed_debt, heat_live   ! MDK, 17/12/26
+    phen_shed_debt, heat_live, shed_cold_steps   ! MDK, 19/12/26
+USE leaf_trim_mod, ONLY: leaf_trim_alloc, trim_anet_sum, trim_time_leaf,       &
+                         trim_time, trim_share, trim_anet_yr
 USE triffid_nsc_mod, ONLY: nsc_cmax_pft, nsc_wpot_pft, nsc_resp_pft,          &
                            nsc_season_factor_acc
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
@@ -767,10 +769,48 @@ DO i = 1,nvars
       CALL gather_land_field(heat_live(:,n), global_data_2d(:,n))
     END DO
 
+  ! MDK, 19/12/26
+  CASE ( 'leaf_trim_anet_sum' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(trim_anet_sum(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_time_leaf' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(trim_time_leaf(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_share' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(trim_share(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_time' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(trim_time(:,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_anet_yr' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(trim_anet_yr(:,n), global_data_2d(:,n))
+    END DO
+
   CASE ( 'phen_shed_debt' )
     CALL leaf_shed_alloc( land_pts )
     DO n = 1,npft
       CALL gather_land_field(phen_shed_debt(:,n), global_data_2d(:,n))
+    END DO
+
+  ! MDK, 18/12/26
+  CASE ( 'shed_cold_steps' )
+    CALL leaf_shed_alloc( land_pts )
+    DO n = 1,npft
+      CALL gather_land_field(shed_cold_steps(:,n), global_data_2d(:,n))
     END DO
 
   ! MDK, 20/10/26
@@ -1040,6 +1080,17 @@ DO i = 1,nvars
   CASE ( 'smcl' )
     DO n = 1,sm_levels
       CALL gather_land_field(progs%smcl_soilt(:,1,n), global_data_2d(:,n))
+    END DO
+
+  ! MDK, 18/12/26
+  CASE ( 'sthu_exact' )
+    DO n = 1,sm_levels
+      CALL gather_land_field(psparms%sthu_soilt(:,1,n), global_data_2d(:,n))
+    END DO
+
+  CASE ( 'sthf_exact' )
+    DO n = 1,sm_levels
+      CALL gather_land_field(psparms%sthf_soilt(:,1,n), global_data_2d(:,n))
     END DO
 
   CASE ( 't_soil_soilt' )
@@ -1649,6 +1700,7 @@ DO i = 1,nvars
            'phen_fbleaf', 'nsc_regrow_acc',                                    &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'heat_live', 'phen_shed_debt',                          &
+           'shed_cold_steps',                                                  &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
@@ -1656,14 +1708,17 @@ DO i = 1,nvars
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
            'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai',                   &
-           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt' )
+           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt',                   &
+           'leaf_trim_anet_sum', 'leaf_trim_time_leaf', 'leaf_trim_share',     &
+           'leaf_trim_time', 'leaf_trim_anet_yr' )
       CALL file_write_var(FILE, var_ids(i), global_data_2d(:,1:npft))
 
     CASE ( 'cropdvi', 'croprootc', 'cropharvc', 'cropreservec',                &
            'croplai', 'cropcanht' )
       CALL file_write_var(FILE, var_ids(i), global_data_2d(:,1:ncpft))
 
-    CASE ( 'sthuf', 't_soil', 'sthu_irr', 'smcl' )
+    CASE ( 'sthuf', 't_soil', 'sthu_irr', 'smcl', 'sthu_exact',                &
+           'sthf_exact' )
       CALL file_write_var(FILE, var_ids(i),                                    &
                           global_data_2d(:,1:sm_levels))
 

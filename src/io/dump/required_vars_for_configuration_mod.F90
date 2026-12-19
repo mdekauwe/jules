@@ -40,7 +40,8 @@ USE pftparm, ONLY: pft_xylem_impairment_model, nsc_psi_turg_zero,              &
 USE jules_vegetation_mod, ONLY: l_trif_hydmort
   ! MDK, 25/10/26
 USE jules_vegetation_mod, ONLY: l_phen_fuse, l_phen_heat, l_heat_acclim
-                                ! MDK, 17/12/26
+USE jules_vegetation_mod, ONLY: leaf_trim_model, leaf_trim_off, leaf_trim_on
+                                ! MDK, 19/12/26
 USE jules_vegetation_mod, ONLY: l_leaf_temp
 ! MDK, 08/12/26
 USE jules_vegetation_mod, ONLY: vcmax_ontogeny, vcmax_ontogeny_off,           &
@@ -259,7 +260,21 @@ IF ( ( .NOT. have_prescribed_sthuf ) .OR.                                      &
   ! MDK, 17/10/26
   IF ( read_or_write_dump_local .AND. .NOT. l_tile_soil )                      &
     CALL add_to_list( 'smcl', nvars, identifiers )
+  ! And the unfrozen and frozen fractions as the run held them, which
+  ! freeze_soil cannot rebuild exactly from smcl.
+  !
+  ! MDK, 18/12/26
+  IF ( read_or_write_dump_local .AND. .NOT. l_tile_soil ) THEN
+    CALL add_to_list( 'sthu_exact', nvars, identifiers )
+    CALL add_to_list( 'sthf_exact', nvars, identifiers )
+  END IF
 END IF
+
+! Steps with cold-raised leaf turnover since the last phenology call
+! (leaf_lit, phenol).
+!
+! MDK, 18/12/26
+IF ( l_phenol ) CALL add_to_list( 'shed_cold_steps', nvars, identifiers )
 
 IF ( l_phenol ) THEN
   ! With phenology on, LAI is prognostic for all PFTs
@@ -563,14 +578,29 @@ IF ( l_phen_heat ) THEN
   CALL add_to_list( 'heat_dam', nvars, identifiers )
   CALL add_to_list( 'heat_live', nvars, identifiers )
 END IF
-IF ( l_phen_psi .OR. l_phen_fuse .OR. l_phen_heat )                            &
-  CALL add_to_list( 'phen_shed_debt', nvars, identifiers )
-! The leaf flush, and the fuse and heat shedding, queue regrowth for the
-! store as well.
+! The trim's cap also queues paid regrowth.
 !
-! MDK, 09/11/26
+! MDK, 19/12/26
+IF ( l_phen_psi .OR. l_phen_fuse .OR. l_phen_heat .OR.                         &
+     leaf_trim_model == leaf_trim_on )                                         &
+  CALL add_to_list( 'phen_shed_debt', nvars, identifiers )
+! Leaves that do not pay for themselves: the year's sum so far, the time in
+! leaf and the share of the canopy allowed.
+!
+! MDK, 19/12/26
+IF ( leaf_trim_model /= leaf_trim_off ) THEN
+  CALL add_to_list( 'leaf_trim_anet_sum', nvars, identifiers )
+  CALL add_to_list( 'leaf_trim_time_leaf', nvars, identifiers )
+  CALL add_to_list( 'leaf_trim_share', nvars, identifiers )
+  CALL add_to_list( 'leaf_trim_time', nvars, identifiers )
+  CALL add_to_list( 'leaf_trim_anet_yr', nvars, identifiers )
+END IF
+! The leaf flush, the fuse and heat shedding and the trim queue regrowth
+! for the store as well.
+!
+! MDK, 19/12/26
 IF ( l_triffid_nsc .AND. .NOT. l_phen_psi .AND.                                &
-     ( l_phen_fuse .OR. l_phen_heat .OR.                                       &
+     ( l_phen_fuse .OR. l_phen_heat .OR. leaf_trim_model == leaf_trim_on .OR.  &
        ANY(is_set(nsc_flush_start_doy(:))) ) )                                 &
   CALL add_to_list( 'nsc_regrow_acc', nvars, identifiers )
 ! Budburst for deciduous phenology: degree-days, budburst day, dormancy.

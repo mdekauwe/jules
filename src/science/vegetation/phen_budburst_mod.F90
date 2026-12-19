@@ -103,7 +103,7 @@ MODULE phen_budburst_mod
 ! vcmax_ontogeny = 1 it also keeps S, the commitment day and the canopy
 ! fraction at commitment, public for later coupling (resorption).
 !
-! MDK, 11/12/26
+! MDK, 19/12/26
 !-----------------------------------------------------------------------------
 
 USE um_types, ONLY: real_jlslsm
@@ -114,7 +114,7 @@ PRIVATE
 PUBLIC :: phen_gdd, phen_bb_day, phen_dormant, phen_bb_alloc,                  &
           phen_bb_update, phen_bb_on, phen_bb_blocked, phen_bb_in_leaf,       &
           phen_sen_s, phen_sen_day, phen_sen_phen0, phen_sen_on,             &
-          phen_sen_committed, phen_sen_set_lat
+          phen_sen_committed, phen_sen_set_lat, phen_sen_lat
 
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_gdd(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_bb_day(:,:)
@@ -133,7 +133,8 @@ REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_tlo(:,:)
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_thi(:,:)
 
 ! Latitude of each land point (radians), from phen_sen_set_lat: the day
-! length and the start of the budburst year.
+! length, the start of the budburst year and the end of the leaf trim
+! year (leaf_trim_mod).
 REAL(KIND=real_jlslsm), ALLOCATABLE, SAVE :: phen_sen_lat(:)
 
 CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName='PHEN_BUDBURST_MOD'

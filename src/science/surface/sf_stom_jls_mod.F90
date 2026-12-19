@@ -204,6 +204,9 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_daily, triffid_nsc_turgor
 USE jules_vegetation_mod, ONLY: l_phen_fuse, l_phen_heat
 USE leaf_shed_mod, ONLY: phen_psi_update, phen_fuse_update,                   &
                          heat_damage_update
+! MDK, 19/12/26
+USE leaf_trim_mod, ONLY: leaf_trim_leaf_anet, leaf_trim_step, trim_anet
+USE jules_vegetation_mod, ONLY: leaf_trim_model, leaf_trim_off
 ! MDK, 09/11/26
 USE jules_vegetation_mod, ONLY: discrimination_model, discrimination_off
 USE leaf_c13_discrim_mod, ONLY: d13c_disc_pft, d13c_disc_alloc, d13c_disc_leaf
@@ -3013,6 +3016,14 @@ CASE ( 5, 6 )
                 IF ( l_units .AND. k == n_pass_ml )                            &
                   CALL leaf_units_ml( n, ci_sun_ml, ci_shd_ml, l_leaf_temp )
 
+                ! The lowest layer's mean leaf as the canopy's bottom leaf
+                ! (leaf_trim_model), on the last pass.
+                !
+                ! MDK, 19/12/26
+                IF ( leaf_trim_model /= leaf_trim_off .AND. k == n_pass_ml     &
+                     .AND. n == ilayers )                                      &
+                  CALL bottom_leaf_anet_ml( ci_sun_ml, ci_shd_ml, l_leaf_temp )
+
                 ! Closed leaves get min_gl_pft from stom_opt_mod, a canopy
                 ! value: divide by LAI so the canopy total (sum of gl * dlai
                 ! over the layers) is min_gl_pft, as in big leaf and two-leaf.
@@ -3535,6 +3546,13 @@ ELSE
       ! MDK, 08/12/26
       IF ( vcmax_ontogeny /= vcmax_ontogeny_off .OR. l_photo_diag )            &
         CALL leaf_units_ml( n, ci, ci, .FALSE. )
+
+      ! The lowest layer's mean leaf as the canopy's bottom leaf
+      ! (leaf_trim_model).
+      !
+      ! MDK, 19/12/26
+      IF ( leaf_trim_model /= leaf_trim_off .AND. n == ilayers )               &
+        CALL bottom_leaf_anet_ml( ci, ci, .FALSE. )
 
       !-------------------------------------------------------------------------
       ! Add to canopy-level values.
@@ -4691,6 +4709,13 @@ IF ( vcmax_ontogeny /= vcmax_ontogeny_off .OR. l_photo_diag ) THEN
   END IF
 END IF
 
+! The two-leaf canopy's bottom leaf (leaf_trim_model), after the classes are
+! solved.
+!
+! MDK, 17/12/26
+IF ( leaf_trim_model /= leaf_trim_off .AND. can_rad_mod == 7 )                 &
+  CALL bottom_leaf_anet_2l()
+
 !-----------------------------------------------------------------------------
 ! Cuticular loss under the stomatal optimisation (l_som_cuticular_loss).
 ! What it represents (Choat et al. 2018, Nature 558: 531-539, Fig. 2):
@@ -5387,6 +5412,14 @@ IF (l_phen_fuse)                                                               &
 IF (l_phen_heat)                                                               &
   CALL heat_damage_update( land_pts, veg_pts, veg_index, ft, timestep,         &
                            tstar, t_can, t_leaf_sun, t_growth_gb )
+
+! The year's sum of the bottom leaf's net photosynthesis, and the yearly
+! canopy trimming (leaf_trim_model).
+!
+! MDK, 19/12/26
+IF ( leaf_trim_model /= leaf_trim_off )                                        &
+  CALL leaf_trim_step( ft, land_pts, veg_pts, veg_index, timestep, lai,        &
+                       lai_bal )
 
 ! TRIFFID store without TRIFFID (prescribed LAI): daily store step.
 !
@@ -7077,6 +7110,186 @@ INTEGER :: l, m
   km_shd_lt(:)  = km(:)
 
 END SUBROUTINE lt_init
+
+!-----------------------------------------------------------------------------
+! The two-leaf canopy's bottom leaf for leaf_trim_mod: the mean leaf of the
+! lowest layer, per unit leaf area,
+!
+!   a_b = f_sun * a_sun + (1 - f_sun) * a_shd,
+!
+! f_sun the layer's sunlit fraction and a_sun, a_shd the net photosynthesis
+! of its sunlit and shaded leaves. Their N is the top leaf's times
+!
+!   f_n = exp(-knl * (ilayers - 1) * dL).
+!
+! Each class's Vcmax, Jmax and Rd are a top leaf's at the class's
+! temperature times its N weight (nweight_sun_2l, nweight_shd_2l), so the
+! bottom leaves' are the class's over its N weight, times f_n. Their
+! absorbed PAR is the layer's for that class, and their ci, temperature
+! terms and compensation point the class's.
+!
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+SUBROUTINE bottom_leaf_anet_2l()
+IMPLICIT NONE
+
+INTEGER :: l, m
+
+! The bottom leaves' Vcmax, Jmax, radiation to photosystem II, electron
+! transport, absorbed PAR (mol m-2 s-1) and Rd, per unit leaf area.
+REAL(KIND=real_jlslsm) :: vc_b(land_pts), jm_b(land_pts), i2_b(land_pts),      &
+                          je_b(land_pts), acr_b(land_pts), rd_b(land_pts)
+
+! Net photosynthesis of the bottom layer's sunlit leaves (kg C m-2 leaf s-1).
+REAL(KIND=real_jlslsm) :: a_sun(land_pts)
+
+! Sunlit leaves.
+CALL bottom_leaf_anet_class( nweight_sun_2l, vcmax_sun_2l, jmax_sun_2l,        &
+                             rd_sun, fapar_sun, vc_b, jm_b, i2_b, je_b,        &
+                             acr_b, rd_b )
+CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index,   &
+                          lai, vc_b, je_b, acr_b, ci_sun_2l, kc_sun_lt,        &
+                          ko_sun_lt, oa, ccp_sun_lt, km_sun_lt, pstar, rd_b )
+a_sun(:) = trim_anet(:,ft)
+
+! Shaded leaves.
+CALL bottom_leaf_anet_class( nweight_shd_2l, vcmax_shd_2l, jmax_shd_2l,        &
+                             rd_shd, fapar_shd, vc_b, jm_b, i2_b, je_b,        &
+                             acr_b, rd_b )
+CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index,   &
+                          lai, vc_b, je_b, acr_b, ci_shd_2l, kc_shd_lt,        &
+                          ko_shd_lt, oa, ccp_shd_lt, km_shd_lt, pstar, rd_b )
+
+DO m = 1,veg_pts
+  l = veg_index(m)
+
+  IF ( nweight_sun_2l(l) > TINY(1.0) )                                         &
+    trim_anet(l,ft) = fsun(l,ilayers) * a_sun(l)                               &
+                      + (1.0 - fsun(l,ilayers)) * trim_anet(l,ft)
+END DO
+
+END SUBROUTINE bottom_leaf_anet_2l
+
+!-----------------------------------------------------------------------------
+! The bottom leaves of one class of the two-leaf canopy for bottom_leaf_anet_2l:
+! their Vcmax, Jmax, Rd, absorbed PAR, radiation to photosystem II and
+! electron transport per unit leaf area, from the class's N weight w_c,
+! Vcmax, Jmax and Rd and its absorbed PAR per unit leaf area of each layer,
+! fapar_c. 0 where the class has no leaves.
+!
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+SUBROUTINE bottom_leaf_anet_class( w_c, vc_c, jm_c, rd_c, fapar_c, vc_b, jm_b, &
+                                   i2_b, je_b, acr_b, rd_b )
+IMPLICIT NONE
+
+REAL(KIND=real_jlslsm), INTENT(IN) :: w_c(land_pts), vc_c(land_pts),           &
+                                      jm_c(land_pts), rd_c(land_pts),          &
+                                      fapar_c(land_pts,ilayers)
+
+REAL(KIND=real_jlslsm), INTENT(OUT) :: vc_b(land_pts), jm_b(land_pts),         &
+                                       i2_b(land_pts), je_b(land_pts),         &
+                                       acr_b(land_pts), rd_b(land_pts)
+
+INTEGER :: l, m
+
+REAL(KIND=real_jlslsm) :: f_n, w
+
+vc_b(:)  = 0.0
+jm_b(:)  = 0.0
+i2_b(:)  = 0.0
+je_b(:)  = 0.0
+acr_b(:) = 0.0
+rd_b(:)  = 0.0
+
+DO m = 1,veg_pts
+  l = veg_index(m)
+  w = w_c(l)
+  IF ( w <= TINY(1.0) ) CYCLE
+
+  f_n      = EXP( -knl(ft) * REAL(ilayers - 1) * dlai(l) )
+  vc_b(l)  = vc_c(l) / w * f_n
+  jm_b(l)  = jm_c(l) / w * f_n
+  rd_b(l)  = rd_c(l) / w * f_n
+  acr_b(l) = fapar_c(l,ilayers) * ipar(l) / conpar
+  i2_b(l)  = alpha_elec(ft) * acr_b(l) * vont_fabs(l)
+END DO
+
+IF ( pft_photo_model == photo_farquhar )                                       &
+  CALL calc_electron_flux( land_pts, veg_pts, veg_index, i2_b, jm_b, je_b )
+
+END SUBROUTINE bottom_leaf_anet_class
+
+!-----------------------------------------------------------------------------
+! The multilayer canopy's bottom leaf for leaf_trim_mod: the mean leaf of
+! the lowest layer (n = ilayers), per unit leaf area,
+!
+!   a_b = f_sun * a_sun + (1 - f_sun) * a_shd,
+!
+! f_sun the layer's sunlit fraction and a_sun, a_shd its sunlit and shaded
+! leaves as the layer loop has just worked them out, with ci ci_sun_h and
+! ci_shd_h. l_lt: the leaves' own temperatures (l_leaf_temp), else the
+! tile's.
+!
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+SUBROUTINE bottom_leaf_anet_ml( ci_sun_h, ci_shd_h, l_lt )
+IMPLICIT NONE
+
+REAL(KIND=real_jlslsm), INTENT(IN) :: ci_sun_h(land_pts), ci_shd_h(land_pts)
+
+LOGICAL, INTENT(IN) :: l_lt
+
+INTEGER :: l, m
+
+! PAR absorbed per unit sunlit and shaded leaf area of the layer
+! (mol m-2 s-1).
+REAL(KIND=real_jlslsm) :: acr_sun(land_pts), acr_shd(land_pts)
+
+! Net photosynthesis of the layer's sunlit leaves (kg C m-2 leaf s-1).
+REAL(KIND=real_jlslsm) :: a_sun(land_pts)
+
+acr_sun(:) = 0.0
+acr_shd(:) = 0.0
+
+DO m = 1,veg_pts
+  l          = veg_index(m)
+  acr_sun(l) = fapar_sun(l,ilayers) * ipar(l) / conpar
+  acr_shd(l) = fapar_shd(l,ilayers) * ipar(l) / conpar
+END DO
+
+! Sunlit leaves.
+IF ( l_lt ) THEN
+  CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index, &
+                            lai, vcmax_sun_ml, je_sun_ml, acr_sun, ci_sun_h,   &
+                            kc_sun_lt, ko_sun_lt, oa, ccp_sun_lt, km_sun_lt,   &
+                            pstar, rd_sun )
+ELSE
+  CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index, &
+                            lai, vcmax, je_sun, acr_sun, ci_sun_h, kc, ko, oa, &
+                            ccp, km, pstar, rd_sun )
+END IF
+a_sun(:) = trim_anet(:,ft)
+
+! Shaded leaves.
+IF ( l_lt ) THEN
+  CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index, &
+                            lai, vcmax_shd_ml, je_shd_ml, acr_shd, ci_shd_h,   &
+                            kc_shd_lt, ko_shd_lt, oa, ccp_shd_lt, km_shd_lt,   &
+                            pstar, rd_shd )
+ELSE
+  CALL leaf_trim_leaf_anet( ft, pft_photo_model, land_pts, veg_pts, veg_index, &
+                            lai, vcmax, je_shd, acr_shd, ci_shd_h, kc, ko, oa, &
+                            ccp, km, pstar, rd_shd )
+END IF
+
+DO m = 1,veg_pts
+  l               = veg_index(m)
+  trim_anet(l,ft) = fsun(l,ilayers) * a_sun(l)                                 &
+                    + (1.0 - fsun(l,ilayers)) * trim_anet(l,ft)
+END DO
+
+END SUBROUTINE bottom_leaf_anet_ml
 
 !-----------------------------------------------------------------------------
 ! Finish the leaf energy balance (l_leaf_temp) at point lp after the

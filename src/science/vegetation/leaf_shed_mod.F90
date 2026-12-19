@@ -22,10 +22,14 @@
 !   nsc_damage_response  1 (Trugman): the canopy follows the share of the
 !                        sapwood's conductance that still works (Trugman
 !                        et al. 2018)
+!   leaf_trim_model      2: the canopy is trimmed once a year where its
+!                        lowest leaves do not pay for themselves (SDGVM;
+!                        leaf_trim_mod)
 !
-! The regrowth of leaves shed by the drought and heat caps is paid from the
-! TRIFFID store (phen_shed_debt holds the share still owed); the regrowth
-! under the damage cap is free, as the canopy recovers with the wood.
+! The trimming cap joins the drought caps. The regrowth of leaves shed by
+! the drought, trimming and heat caps is paid from the TRIFFID store
+! (phen_shed_debt holds the share still owed); the regrowth under the damage
+! cap is free, as the canopy recovers with the wood.
 ! leaf_shed_combine sets how the heat cap joins the others. TRIFFID's own
 ! drought and cold turnover (dgl_dm, fsmc_of, dgl_dt, tleaf_of in leaf_lit)
 ! acts on the turnover rate instead and stays there.
@@ -74,11 +78,12 @@
 !     inter-annual variations of vegetation dynamics in seasonally dry
 !     tropical forests. New Phytologist 212: 80-95.
 !
-! MDK, 18/12/26
+! MDK, 19/12/26
 
 MODULE leaf_shed_mod
 
 USE um_types, ONLY: real_jlslsm
+USE leaf_trim_mod, ONLY: trim_cap
 
 IMPLICIT NONE
 
@@ -203,9 +208,9 @@ END SUBROUTINE leaf_shed_alloc
 !
 ! phen_max_free is the cap whose regrowth is free (the damage cap,
 ! nsc_damage_response = 1); phen_max adds the caps whose regrowth the store
-! pays for (drought and heat):
+! pays for (drought, the trim of leaf_trim_mod, and heat):
 !
-!   phen_max = MIN(free, drought, heat),
+!   phen_max = MIN(free, drought, trim, heat),
 !
 ! where leaf_shed_combine sets which canopy the heat acts on (heat_cap).
 ! Each cap is at least shed_fmin and 0.01. lai_sap_cap is the canopy the
@@ -214,7 +219,7 @@ END SUBROUTINE leaf_shed_alloc
 !
 ! phenol uses the two caps to split what it sheds: leaves shed down to
 ! phen_max_free were lost to damage and regrow free; leaves shed below it
-! were lost to drought or heat and go to phen_shed_debt.
+! were lost to drought, the trim or heat and go to phen_shed_debt.
 ! ---------------------------------------------------------------------
 SUBROUTINE leaf_shed_caps( land_pts, veg_pts, veg_index, n, lai_bal, phen,    &
                            phen_max, phen_max_free, lai_sap_cap )
@@ -277,9 +282,9 @@ DO j = 1,veg_pts
     END IF
   END IF
 
-  ! The paid caps (drought, heat; 1 where off), joined with the damage
-  ! cap.
-  f_water     = MIN(phen_max_free(l), drought_cap(l, n))
+  ! The paid caps (drought, trimming, heat; 1 where off), joined with the
+  ! damage cap.
+  f_water     = MIN(phen_max_free(l), drought_cap(l, n), trim_cap(l, n))
   phen_max(l) = MIN(f_water, heat_cap(l, n, phen(l), f_water))
 
   ! Keep the joint cap for output (allocated by leaf_shed_alloc, which
@@ -291,9 +296,10 @@ END SUBROUTINE leaf_shed_caps
 
 ! ---------------------------------------------------------------------
 ! The share of the full canopy the climate allows at point l for PFT n:
-! the drought and heat caps together (as in leaf_shed_caps), without the
-! damage cap; 1 with no option on. The store uses it for the leaf area the
-! sapwood serves, so leaves shed for damage do not lower that target.
+! the drought, trimming and heat caps together (as in leaf_shed_caps),
+! without the damage cap; 1 with no option on. The store uses it for the
+! leaf area the sapwood serves, so leaves shed for damage do not lower that
+! target.
 !
 ! (Were the damage cap included, damage would shed leaves, the smaller
 ! canopy would lower the sapwood target, and the damage would then look
@@ -308,7 +314,7 @@ REAL(KIND=real_jlslsm) :: f_cap
 REAL(KIND=real_jlslsm) :: f_dry
 
 ! As in leaf_shed_caps, for a full canopy and with the damage cap set to 1.
-f_dry = drought_cap( l, n )
+f_dry = MIN(drought_cap( l, n ), trim_cap( l, n ))
 f_cap = MIN(f_dry, heat_cap( l, n, 1.0_real_jlslsm, f_dry ))
 
 END FUNCTION leaf_shed_climate_cap

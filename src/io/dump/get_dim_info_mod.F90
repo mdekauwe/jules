@@ -183,6 +183,7 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'phen_fbleaf', 'nsc_regrow_acc',                                    &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'heat_live', 'phen_shed_debt',                          &
+           'shed_cold_steps',                                                  &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
@@ -190,7 +191,9 @@ CASE ( 'canht', 'lai', 'years_since_harvest', 'f_nsc',                         &
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
            'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai',                   &
-           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt' )
+           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt',                   &
+           'leaf_trim_anet_sum', 'leaf_trim_time_leaf', 'leaf_trim_share',     &
+           'leaf_trim_time', 'leaf_trim_anet_yr' )
   ndims = 2
   dim_names(1:ndims) = [ land_dim_name, pft_dim_name ]
   dim_sizes(1:ndims) = [ global_land_pts, npft ]
@@ -245,7 +248,7 @@ CASE ( 'rgrainl', 'snow_ds', 'snow_ice', 'snow_liq', 'tsnow' )
   dim_names(1:ndims) = [ land_dim_name, tile_dim_name, snow_dim_name ]
   dim_sizes(1:ndims) = [ global_land_pts, nsurft, nsmax ]
 
-CASE ( 'sthuf', 't_soil', 'sthu_irr', 'smcl' )
+CASE ( 'sthuf', 't_soil', 'sthu_irr', 'smcl', 'sthu_exact', 'sthf_exact' )
   ndims = 2
   dim_names(1:ndims) = [ land_dim_name, soil_dim_name ]
   dim_sizes(1:ndims) = [ global_land_pts, sm_levels ]

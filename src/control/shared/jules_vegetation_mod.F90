@@ -841,6 +841,74 @@ INTEGER ::                                                                     &
       ! leaf temperatures are tstar.
       !
       ! MDK, 09/11/26
+INTEGER, PARAMETER ::                                                          &
+  leaf_trim_off  = 0,                                                          &
+  leaf_trim_diag = 1,                                                          &
+  leaf_trim_on   = 2
+      ! Values of leaf_trim_model.
+      !
+      ! MDK, 19/12/26
+INTEGER, PARAMETER ::                                                          &
+  leaf_trim_step_fixed = 0,                                                    &
+  leaf_trim_step_prop  = 1
+      ! Values of leaf_trim_step_model.
+      !
+      ! MDK, 19/12/26
+INTEGER, PARAMETER ::                                                          &
+  leaf_trim_when_pft  = 0,                                                     &
+  leaf_trim_when_year = 1
+      ! Values of leaf_trim_when.
+      !
+      ! MDK, 19/12/26
+INTEGER ::                                                                     &
+  leaf_trim_model = leaf_trim_off
+      ! Leaves that do not pay for themselves (leaf_trim_mod; the bottom
+      ! layer test of SDGVM): 0 (default) off; 1 the yearly net
+      ! photosynthesis of the canopy's lowest leaves is worked out and written
+      ! out; 2 the canopy is also trimmed once a year when it is below what a
+      ! leaf costs a year, and grows back when it is above. Needs
+      ! can_rad_mod = 5, 6 or 7, and l_phenol for 2.
+      !
+      ! MDK, 19/12/26
+INTEGER ::                                                                     &
+  leaf_trim_step_model = leaf_trim_step_fixed
+      ! How far the share of the full canopy allowed moves each year
+      ! (leaf_trim_model = 2): 0 (default) a fixed step, leaf_trim_inc; 1 in
+      ! proportion to how far the lowest leaves' yearly net photosynthesis is
+      ! above or below their cost (SDGVM), scaled by leaf_trim_frac.
+      !
+      ! MDK, 19/12/26
+INTEGER ::                                                                     &
+  leaf_trim_when = leaf_trim_when_pft
+      ! When the year ends for leaf_trim_model: 0 (default) at budburst for
+      ! PFTs with budburst (phen_bb_doy or phen_bb_gdd set), and in the local
+      ! winter (31 December north of the equator, 30 June south of it) for the
+      ! others; 1 in the local winter for every PFT.
+      !
+      ! MDK, 19/12/26
+REAL(KIND=real_jlslsm) ::                                                      &
+  leaf_trim_inc = 0.03
+      ! Change in the share of the full canopy allowed each year
+      ! (leaf_trim_model = 2, leaf_trim_step_model = 0), and the regrowth
+      ! after a year with too little time in leaf to judge. The least share
+      ! allowed is the PFT's shed_fmin, as for the other shedding caps.
+      !
+      ! MDK, 19/12/26
+REAL(KIND=real_jlslsm) ::                                                      &
+  leaf_trim_frac = 0.5
+      ! The share of the lowest leaves' yearly surplus over their cost (or of
+      ! their shortfall), up to one cost, that goes to new leaves (or is taken
+      ! from them) each year with leaf_trim_step_model = 1; SDGVM's LAI
+      ! memory.
+      !
+      ! MDK, 19/12/26
+LOGICAL ::                                                                     &
+  l_leaf_trim_store = .FALSE.
+      ! .TRUE.: the store's leaf flush (l_triffid_nsc) pays only for the share
+      ! of the full canopy allowed by leaf_trim_model = 2; the rest stays in
+      ! the store.
+      !
+      ! MDK, 19/12/26
 INTEGER ::                                                                     &
   kplant_model = kplant_model_param
       ! Whole-plant hydraulic conductance (needs l_som_plant_segments for 1):
@@ -1656,6 +1724,8 @@ NAMELIST  / jules_vegetation/                                                  &
     l_ximpair_rec_nsc, l_triffid_nsc, l_ximpair_rec_leaf_turn, l_phen_psi,     &
     l_phen_fuse, l_phen_heat, l_shed_regrow_flush, leaf_shed_combine,          &
     heat_phen_temp, l_heat_acclim, l_shed_regrow_reserve,                      &
+    leaf_trim_model, leaf_trim_inc, leaf_trim_step_model, leaf_trim_when,      &
+    leaf_trim_frac, l_leaf_trim_store,                                         &
     l_ximpair_frozen_hold,                                                     &
     l_nsc_wmax_norm, l_trif_hydmort,                                           &
     l_nsc_sapwood_pool, l_nsc_ring_additive, l_nsc_sapwood_rings,              &
@@ -3179,6 +3249,53 @@ IF ( heat_phen_temp < heat_temp_tstar .OR. heat_phen_temp > heat_temp_sun )    &
                'heat_phen_temp must be 0 (tstar), 1 (canopy leaf) or 2 '   //  &
                '(sunlit leaf)')
 END IF
+IF ( leaf_trim_model < leaf_trim_off .OR. leaf_trim_model > leaf_trim_on )     &
+  THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_model must be 0 (off), 1 (write out) or 2 (trim)')
+END IF
+IF ( leaf_trim_model /= leaf_trim_off .AND. can_rad_mod /= 5 .AND.             &
+     can_rad_mod /= 6 .AND. can_rad_mod /= 7 ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_model needs the canopy layers (can_rad_mod = 5, '//  &
+               '6 or 7)')
+END IF
+IF ( leaf_trim_model == leaf_trim_on .AND. .NOT. l_phenol ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_model = 2 (canopy trimming) needs l_phenol=T')
+END IF
+IF ( leaf_trim_inc <= 0.0 .OR. leaf_trim_inc > 1.0 ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_inc must be in (0, 1]')
+END IF
+IF ( leaf_trim_step_model /= leaf_trim_step_fixed .AND.                        &
+     leaf_trim_step_model /= leaf_trim_step_prop ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_step_model must be 0 (fixed) or 1 (proportional)')
+END IF
+IF ( leaf_trim_when /= leaf_trim_when_pft .AND.                                &
+     leaf_trim_when /= leaf_trim_when_year ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_when must be 0 (by PFT) or 1 (winter year end)')
+END IF
+IF ( leaf_trim_frac <= 0.0 .OR. leaf_trim_frac > 1.0 ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'leaf_trim_frac must be in (0, 1]')
+END IF
+IF ( l_leaf_trim_store .AND. ( leaf_trim_model /= leaf_trim_on .OR.            &
+                               .NOT. l_triffid_nsc ) ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'l_leaf_trim_store needs leaf_trim_model = 2 and '         //   &
+               'l_triffid_nsc=T')
+END IF
 IF ( l_ximpair_rec_nsc .AND. .NOT. l_triffid_nsc ) THEN
   errcode = 101
   CALL ereport("check_jules_vegetation", errcode,                              &
@@ -3410,6 +3527,18 @@ WRITE(lineBuffer,*) ' leaf_shed_combine = ', leaf_shed_combine
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' heat_phen_temp = ', heat_phen_temp
 CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' leaf_trim_model = ', leaf_trim_model
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' leaf_trim_inc = ', leaf_trim_inc
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' leaf_trim_step_model = ', leaf_trim_step_model
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' leaf_trim_when = ', leaf_trim_when
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' leaf_trim_frac = ', leaf_trim_frac
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+WRITE(lineBuffer,*) ' l_leaf_trim_store = ', l_leaf_trim_store
+CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_nsc_wmax_norm = ', l_nsc_wmax_norm
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_nsc_sapwood_pool = ', l_nsc_sapwood_pool
@@ -3595,16 +3724,16 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 3
-INTEGER, PARAMETER :: n_int = 33
+INTEGER, PARAMETER :: n_int = 36
                                   ! The INTEGER items of my_namelist.
-INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
-                                  ! The REAL items: 28 scalars and the five
+INTEGER, PARAMETER :: n_real = 30 + (n_photo_coef * 5)
+                                  ! The REAL items: 30 scalars and the five
                                   ! coefficient arrays (n_photo_coef each).
-INTEGER, PARAMETER :: n_log = 71 + npft_max
-                                  ! The LOGICAL items: 69 scalars and
+INTEGER, PARAMETER :: n_log = 72 + npft_max
+                                  ! The LOGICAL items: 72 scalars and
                                   ! l_vegdrag_pft (npft_max).
                                   !
-                                  ! MDK, 11/12/26
+                                  ! MDK, 19/12/26
 
 TYPE :: my_namelist
   SEQUENCE
@@ -3618,6 +3747,9 @@ TYPE :: my_namelist
   INTEGER :: vcmax_psi_model   ! MDK, 19/12/26
   INTEGER :: leaf_shed_combine   ! MDK, 09/11/26
   INTEGER :: heat_phen_temp   ! MDK, 09/11/26
+  INTEGER :: leaf_trim_model   ! MDK, 19/12/26
+  INTEGER :: leaf_trim_step_model   ! MDK, 19/12/26
+  INTEGER :: leaf_trim_when   ! MDK, 19/12/26
   INTEGER :: nsc_heartwood_model   ! MDK, 04/11/26
   INTEGER :: nsc_damage_response   ! MDK, 04/11/26
   INTEGER :: som_cuticular_leak   ! MDK, 04/11/26
@@ -3663,6 +3795,8 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: vcmax_ont_an_ref   ! MDK, 08/12/26
   REAL(KIND=real_jlslsm) :: stanton_leaf
   REAL(KIND=real_jlslsm) :: som_gl_max
+  REAL(KIND=real_jlslsm) :: leaf_trim_inc   ! MDK, 19/12/26
+  REAL(KIND=real_jlslsm) :: leaf_trim_frac   ! MDK, 19/12/26
   REAL(KIND=real_jlslsm) :: ximpair_frozen_frac   ! MDK, 06/11/26
   REAL(KIND=real_jlslsm) :: light_curvature_fvcb
   REAL(KIND=real_jlslsm) :: rd_heskel_b   ! MDK, 15/11/26
@@ -3746,6 +3880,7 @@ TYPE :: my_namelist
   LOGICAL :: l_sugar
   LOGICAL :: l_red
   LOGICAL :: l_vcmax_ont_sen   ! MDK, 09/12/26
+  LOGICAL :: l_leaf_trim_store   ! MDK, 19/12/26
 END TYPE my_namelist
 
 TYPE (my_namelist) :: my_nml
@@ -3808,6 +3943,8 @@ IF (mype == 0) THEN
   my_nml % vcmax_ont_an_ref  = vcmax_ont_an_ref
   my_nml % stanton_leaf    = stanton_leaf
   my_nml % som_gl_max = som_gl_max
+  my_nml % leaf_trim_inc = leaf_trim_inc
+  my_nml % leaf_trim_frac = leaf_trim_frac
   my_nml % ximpair_frozen_frac = ximpair_frozen_frac
   my_nml % light_curvature_fvcb = light_curvature_fvcb
   my_nml % rd_heskel_b = rd_heskel_b
@@ -3829,6 +3966,9 @@ IF (mype == 0) THEN
   my_nml % kplant_model = kplant_model
   my_nml % leaf_shed_combine = leaf_shed_combine
   my_nml % heat_phen_temp = heat_phen_temp
+  my_nml % leaf_trim_model = leaf_trim_model
+  my_nml % leaf_trim_step_model = leaf_trim_step_model
+  my_nml % leaf_trim_when = leaf_trim_when
   my_nml % nsc_heartwood_model = nsc_heartwood_model   ! MDK, 04/11/26
   my_nml % nsc_damage_response = nsc_damage_response   ! MDK, 04/11/26
   my_nml % som_cuticular_leak = som_cuticular_leak   ! MDK, 04/11/26
@@ -3895,6 +4035,7 @@ IF (mype == 0) THEN
   my_nml % l_vegcan_soilfx = l_vegcan_soilfx
   my_nml % l_inferno       = l_inferno
   my_nml % l_vegdrag_pft   = l_vegdrag_pft
+  my_nml % l_leaf_trim_store = l_leaf_trim_store
   my_nml % l_rsl_scalar    = l_rsl_scalar
   my_nml % l_spec_veg_z0   = l_spec_veg_z0
   my_nml % l_limit_canhc   = l_limit_canhc
@@ -3952,6 +4093,8 @@ IF (mype /= 0) THEN
   vcmax_ont_an_ref  = my_nml % vcmax_ont_an_ref
   stanton_leaf    = my_nml % stanton_leaf
   som_gl_max = my_nml % som_gl_max
+  leaf_trim_inc = my_nml % leaf_trim_inc
+  leaf_trim_frac = my_nml % leaf_trim_frac
   ximpair_frozen_frac = my_nml % ximpair_frozen_frac
   light_curvature_fvcb = my_nml % light_curvature_fvcb
   rd_heskel_b = my_nml % rd_heskel_b
@@ -3973,6 +4116,9 @@ IF (mype /= 0) THEN
   kplant_model = my_nml % kplant_model
   leaf_shed_combine = my_nml % leaf_shed_combine
   heat_phen_temp = my_nml % heat_phen_temp
+  leaf_trim_model = my_nml % leaf_trim_model
+  leaf_trim_step_model = my_nml % leaf_trim_step_model
+  leaf_trim_when = my_nml % leaf_trim_when
   nsc_heartwood_model = my_nml % nsc_heartwood_model   ! MDK, 04/11/26
   nsc_damage_response = my_nml % nsc_damage_response   ! MDK, 04/11/26
   som_cuticular_leak = my_nml % som_cuticular_leak   ! MDK, 04/11/26
@@ -4039,6 +4185,7 @@ IF (mype /= 0) THEN
   l_vegcan_soilfx = my_nml % l_vegcan_soilfx
   l_inferno       = my_nml % l_inferno
   l_vegdrag_pft   = my_nml % l_vegdrag_pft
+  l_leaf_trim_store = my_nml % l_leaf_trim_store
   l_rsl_scalar    = my_nml % l_rsl_scalar
   l_spec_veg_z0   = my_nml % l_spec_veg_z0
   l_limit_canhc   = my_nml % l_limit_canhc

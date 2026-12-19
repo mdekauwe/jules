@@ -193,6 +193,10 @@ LOGICAL :: firstcall = .TRUE.
 LOGICAL :: l_smcl_from_dump  ! smcl is read from the dump (exact restart)
                              !
                              ! MDK, 17/10/26
+! sthu and sthf are read from the dump (exact restart).
+!
+! MDK, 18/12/26
+LOGICAL :: l_sthu_from_dump
 
 REAL(KIND=real_jlslsm) :: urban_fraction
                         ! Used in partitioning of urban fraction into
@@ -252,6 +256,11 @@ default_values = get_default_ic_values(total_snow)
 ! MDK, 17/10/26
 l_smcl_from_dump = ANY( required_vars(1:nvars_required) == 'smcl' )
 IF ( l_smcl_from_dump ) progs%smcl_soilt(:,:,:) = -1.0
+l_sthu_from_dump = ANY( required_vars(1:nvars_required) == 'sthu_exact' )
+IF ( l_sthu_from_dump ) THEN
+  psparms%sthu_soilt(:,:,:) = -1.0
+  psparms%sthf_soilt(:,:,:) = -1.0
+END IF
 
 CALL init_ic_shared ( nvars_required, required_vars,                           &
                       nvars_from_ancil, vars_from_ancil,                       &
@@ -780,14 +789,28 @@ IF ( total_snow ) CALL total_snow_init(ainfo, progs)
 ! constant in soil column, so loop around soil layers to allow
 ! depth varying soil properties and to maintain compatibility with the UM
 !-----------------------------------------------------------------------------
-DO i = 1,sm_levels
-  DO m = 1,nsoilt
-    CALL freeze_soil (land_pts, 1, psparms%bexp_soilt(:,m,i), dzsoil(i:i),     &
-                      psparms%sathh_soilt(:,m,i), progs%smcl_soilt(:,m,i),     &
-                      progs%t_soil_soilt(:,m,i), psparms%smvcst_soilt(:,m,i),  &
-                      psparms%sthu_soilt(:,m,i), psparms%sthf_soilt(:,m,i))
+! Skipped where a dump held them exactly (sthu_exact, sthf_exact): both
+! read and not negative at every soil point.
+!
+! MDK, 18/12/26
+IF ( l_sthu_from_dump ) THEN
+  IF ( soil_pts > 0 ) THEN
+    l_sthu_from_dump =                                                         &
+      MINVAL(psparms%sthu_soilt(ainfo%soil_index(1:soil_pts),:,:)) >= 0.0      &
+      .AND. MINVAL(psparms%sthf_soilt(ainfo%soil_index(1:soil_pts),:,:)) >= 0.0
+  END IF
+END IF
+IF ( .NOT. l_sthu_from_dump ) THEN
+  DO i = 1,sm_levels
+    DO m = 1,nsoilt
+      CALL freeze_soil (land_pts, 1, psparms%bexp_soilt(:,m,i), dzsoil(i:i),   &
+                        psparms%sathh_soilt(:,m,i), progs%smcl_soilt(:,m,i),   &
+                        progs%t_soil_soilt(:,m,i),                             &
+                        psparms%smvcst_soilt(:,m,i),                           &
+                        psparms%sthu_soilt(:,m,i), psparms%sthf_soilt(:,m,i))
+    END DO
   END DO
-END DO
+END IF
 !-----------------------------------------------------------------------------
 ! Finish initialising TOPMODEL
 !-----------------------------------------------------------------------------
@@ -944,6 +967,11 @@ DO i = 1, nvars_required
     ! Not in the dump: rebuilt from sthuf (init_ic).
     !
     ! MDK, 17/10/26
+    CALL dict_set(defaults_dict, identifiers(i), -1.0)
+  CASE ( 'sthu_exact', 'sthf_exact' )
+    ! Not in the dump: split from smcl by freeze_soil (init_ic).
+    !
+    ! MDK, 18/12/26
     CALL dict_set(defaults_dict, identifiers(i), -1.0)
     !      CASE ( 'tstar_tile' )
     !      CASE ( 'lai' )
@@ -1193,8 +1221,14 @@ DO i = 1, nvars_required
   CASE ( 'nsc_ft_mean' )
     ! Not yet set: 1 at the first step.
     CALL dict_set(defaults_dict, identifiers(i), -1.0)
+  CASE ( 'leaf_trim_anet_sum', 'leaf_trim_time_leaf', 'leaf_trim_time',        &
+         'leaf_trim_anet_yr' )
+    ! Leaf trimming: nothing added up yet, and no year finished.
+    !
+    ! MDK, 19/12/26
+    CALL dict_set(defaults_dict, identifiers(i), 0.0)
   CASE ( 'phen_nlow', 'phen_nhigh', 'nsc_regrow_acc', 'shed_nup',            &
-         'heat_dam', 'phen_shed_debt' )
+         'heat_dam', 'phen_shed_debt', 'shed_cold_steps' )
     CALL dict_set(defaults_dict, identifiers(i), 0.0)
   ! Fuse: no value yet today.
   !
@@ -1203,7 +1237,7 @@ DO i = 1, nvars_required
     CALL dict_set(defaults_dict, identifiers(i), -1.0e30)
   CASE ( 'shed_psi_md' )
     CALL dict_set(defaults_dict, identifiers(i), 1.0e30)
-  CASE ( 'phen_fbleaf', 'shed_f_psi', 'heat_live' )
+  CASE ( 'phen_fbleaf', 'shed_f_psi', 'heat_live', 'leaf_trim_share' )
     ! Full canopy, no leaves killed by heat.
     CALL dict_set(defaults_dict, identifiers(i), 1.0)
   ! The growth temperature of the leaf heat thresholds: not yet set. The

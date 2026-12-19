@@ -34,7 +34,9 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt,
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
     shed_f_psi, shed_nup, shed_psi_pd, shed_psi_md, heat_dam_pft,              &
-    phen_shed_debt, heat_live   ! MDK, 17/12/26
+    phen_shed_debt, heat_live, shed_cold_steps   ! MDK, 19/12/26
+USE leaf_trim_mod, ONLY: leaf_trim_alloc, trim_anet_sum, trim_time_leaf,       &
+                         trim_time, trim_share, trim_anet_yr
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
 USE triffid_nsc_mod, ONLY: nsc_net_wood_growth
 USE triffid_nsc_mod, ONLY: nsc_xylem_prod_pft   ! MDK, 09/11/26
@@ -2657,6 +2659,52 @@ CASE ( 'heat_live' )
     heat_live(:,:) = const_val
   END IF
 
+! MDK, 19/12/26
+CASE ( 'leaf_trim_anet_sum' )
+  CALL leaf_trim_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, trim_anet_sum(:,:))
+  ELSE
+    trim_anet_sum(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_trim_time_leaf' )
+  CALL leaf_trim_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, trim_time_leaf(:,:))
+  ELSE
+    trim_time_leaf(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_trim_share' )
+  CALL leaf_trim_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, trim_share(:,:))
+  ELSE
+    trim_share(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_trim_time' )
+  CALL leaf_trim_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, trim_time(:,:))
+  ELSE
+    trim_time(:,:) = const_val
+  END IF
+
+CASE ( 'leaf_trim_anet_yr' )
+  CALL leaf_trim_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, trim_anet_yr(:,:))
+  ELSE
+    trim_anet_yr(:,:) = const_val
+  END IF
+
 CASE ( 'phen_shed_debt' )
   CALL leaf_shed_alloc( land_pts )
   IF ( PRESENT(cube) ) THEN
@@ -2664,6 +2712,35 @@ CASE ( 'phen_shed_debt' )
     CALL cube_get_data(cube_land, phen_shed_debt(:,:))
   ELSE
     phen_shed_debt(:,:) = const_val
+  END IF
+
+! MDK, 18/12/26
+CASE ( 'shed_cold_steps' )
+  CALL leaf_shed_alloc( land_pts )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, shed_cold_steps(:,:))
+  ELSE
+    shed_cold_steps(:,:) = const_val
+  END IF
+
+! From a dump (exact restart); -1 = split smcl by freeze_soil (init_ic).
+!
+! MDK, 18/12/26
+CASE ( 'sthu_exact' )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, psparms%sthu_soilt(:,1,:))
+  ELSE
+    psparms%sthu_soilt(:,1,:) = const_val
+  END IF
+
+CASE ( 'sthf_exact' )
+  IF ( PRESENT(cube) ) THEN
+    cube_land = map_to_land(cube)
+    CALL cube_get_data(cube_land, psparms%sthf_soilt(:,1,:))
+  ELSE
+    psparms%sthf_soilt(:,1,:) = const_val
   END IF
 
 ! MDK, 20/10/26

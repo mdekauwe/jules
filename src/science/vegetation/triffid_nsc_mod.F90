@@ -852,7 +852,8 @@ END SUBROUTINE triffid_nsc_alloc
 !   2. Pays, from the accessible store, the leaf regrowth queued after
 !      drought shedding and then this step's share of the leaf flush.
 !      Regrowth in the flush window counts towards the flush, so the
-!      leaves are not paid for twice.
+!      leaves are not paid for twice. With l_leaf_trim_store the flush pays
+!      only for the share of the canopy the leaf trim allows (trim_cap).
 !   3. Works out the release for growth on the store above its floor (the
 !      reserve or the growth threshold), scaled by the mean growth factor
 !      when growth limits are on. The release with only the turgor limit
@@ -872,7 +873,7 @@ END SUBROUTINE triffid_nsc_alloc
 ! With the earlywood loan (l_nsc_ring_earlywood) all of this works on the
 ! store less the earlywood loan nsc_earlywood_loan, which stays in the store.
 !
-! MDK, 17/11/26
+! MDK, 19/12/26
 ! ---------------------------------------------------------------------
 SUBROUTINE triffid_nsc_store( land_pts, trif_pts, trif_index, r_gamma,         &
                               leafc, rootc, npp, pft_only )
@@ -893,6 +894,8 @@ USE model_time_mod, ONLY: is_spinup
 USE jules_vegetation_mod, ONLY: nsc_damage_response, nsc_damage_trugman
 USE xylem_impairment_memory_mod, ONLY: ximpair_ring_earlywood_on
 USE xylem_impairment_memory_mod, ONLY: ximpair_ring_repairable
+USE jules_vegetation_mod, ONLY: l_leaf_trim_store
+USE leaf_trim_mod, ONLY: trim_cap
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
@@ -969,6 +972,8 @@ INTEGER :: n_days_step
 REAL(KIND=real_jlslsm) :: f_flush
 ! Leaf flush: flush draw (per 360 days).
 REAL(KIND=real_jlslsm) :: w_flush
+! Leaf flush: share of the full canopy it pays for.
+REAL(KIND=real_jlslsm) :: f_trim
 ! Days in this year.
 INTEGER :: n_days
 
@@ -1067,11 +1072,15 @@ DO n = n1,n2
     ! only moves carbon in time: over a year the release still balances
     ! NPP. Phenology regrowth paid above in the flush window counts towards
     ! it, so a deciduous canopy rebuilt by phenol is not paid twice: the
-    ! larger of the two is charged.
+    ! larger of the two is charged. With l_leaf_trim_store it pays only for
+    ! the share of the canopy the leaf trim allows; the rest stays in the
+    ! store.
     w_flush = 0.0
     IF (f_flush > 0.0) THEN
-      w_flush = MIN(MAX(g_leaf_0(n) * leafc(l,n) * f_flush - w_regrow * dt,    &
-                        0.0),                                                  &
+      f_trim = 1.0
+      IF (l_leaf_trim_store) f_trim = trim_cap(l, n)
+      w_flush = MIN(MAX(g_leaf_0(n) * leafc(l,n) * f_flush * f_trim            &
+                        - w_regrow * dt, 0.0),                                 &
                     MAX(nsc_pft(l,n) - c_res, 0.0))
       nsc_pft(l,n) = nsc_pft(l,n) - w_flush
       w_flush = w_flush / dt

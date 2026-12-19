@@ -35,7 +35,9 @@ USE triffid_nsc_mod, ONLY: triffid_nsc_alloc, nsc_pft, nsc_npp_mean, nsc_npp_wt,
     nsc_npp_day, nsc_turg_acc, nsc_t_run, nsc_ft_mean, nsc_regrow_acc
 USE leaf_shed_mod, ONLY: leaf_shed_alloc, phen_nlow, phen_nhigh, phen_fbleaf,  &
     shed_f_psi, shed_nup, shed_psi_pd, shed_psi_md, heat_dam_pft,              &
-    phen_shed_debt, heat_live   ! MDK, 17/12/26
+    phen_shed_debt, heat_live, shed_cold_steps   ! MDK, 19/12/26
+USE leaf_trim_mod, ONLY: leaf_trim_alloc, trim_anet_sum, trim_time_leaf,       &
+                         trim_time, trim_share, trim_anet_yr
 USE triffid_nsc_mod, ONLY: nsc_cmax_pft, nsc_wpot_pft, nsc_resp_pft,          &
                            nsc_season_factor_acc
 USE triffid_nsc_mod, ONLY: nsc_wood_lost, nsc_sapwood
@@ -295,6 +297,7 @@ DO i = 1,nvars
            'phen_fbleaf', 'nsc_regrow_acc',                                    &
            'shed_f_psi', 'shed_nup', 'shed_psi_pd', 'shed_psi_md',             &
            'heat_dam', 'heat_live', 'phen_shed_debt',                          &
+           'shed_cold_steps',                                                  &
            'phen_gdd', 'phen_bb_day', 'phen_dormant',                          &
            'phen_sen_s', 'phen_sen_day', 'phen_sen_phen0',                    &
            'store_w', 'store_c', 'store_w_xyl', 'store_q_frac',                &
@@ -302,7 +305,9 @@ DO i = 1,nvars
            'shared_e_shd_prev', 'shared_amax_shd_prev',                        &
            't_leaf_sun_pft', 't_leaf_shd_pft',                                 &
            'vcmax_ont_phi', 'vcmax_ont_an', 'vcmax_ont_lai',                   &
-           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt' )
+           'leaf_turn_sig', 'leaf_turn_sum', 'leaf_turn_wt',                   &
+           'leaf_trim_anet_sum', 'leaf_trim_time_leaf', 'leaf_trim_share',     &
+           'leaf_trim_time', 'leaf_trim_anet_yr' )
       IF ( var_ids(i) > 0 ) THEN
         CALL file_read_var(FILE, var_ids(i), global_data_2d(:,1:npft))
       ELSE
@@ -323,6 +328,11 @@ DO i = 1,nvars
           ! committed.
           ! MDK, 08/12/26
           global_data_2d(:,1:npft) = -1.0
+        ! Cold steps since the last phenology call: none.
+        !
+        ! MDK, 18/12/26
+        CASE ( 'shed_cold_steps' )
+          global_data_2d(:,1:npft) = 0.0
         ! Day the youngest ring's earlywood started: none yet.
         !
         ! MDK, 17/11/26
@@ -341,9 +351,10 @@ DO i = 1,nvars
         CASE ( 'nsc_store_capacity' )
           global_data_2d(:,1:npft) = -1.0
         CASE ( 'phen_fbleaf', 'ximpair_area_w', 'shed_f_psi',                  &
-               'vcmax_ont_phi' )
-          ! vcmax_ont_phi: mature photosynthetic N.
-          ! MDK, 08/12/26
+               'vcmax_ont_phi', 'leaf_trim_share' )
+          ! vcmax_ont_phi: mature photosynthetic N. leaf_trim_share: the full
+          ! canopy allowed.
+          ! MDK, 19/12/26
           global_data_2d(:,1:npft) = 1.0
         ! Fuse: no value yet today.
         !
@@ -399,6 +410,17 @@ DO i = 1,nvars
       ! A dump without smcl: -1 = rebuild from sthuf (init_ic).
       !
       ! MDK, 17/10/26
+      IF ( var_ids(i) > 0 ) THEN
+        CALL file_read_var(FILE, var_ids(i),                                   &
+                           global_data_2d(:,1:sm_levels))
+      ELSE
+        global_data_2d(:,1:sm_levels) = -1.0
+      END IF
+
+    CASE ( 'sthu_exact', 'sthf_exact' )
+      ! A dump without them: -1 = split smcl by freeze_soil (init_ic).
+      !
+      ! MDK, 18/12/26
       IF ( var_ids(i) > 0 ) THEN
         CALL file_read_var(FILE, var_ids(i),                                   &
                            global_data_2d(:,1:sm_levels))
@@ -1090,10 +1112,48 @@ DO i = 1,nvars
       CALL scatter_land_field(global_data_2d(:,n), heat_live(:,n))
     END DO
 
+  ! MDK, 19/12/26
+  CASE ( 'leaf_trim_anet_sum' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), trim_anet_sum(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_time_leaf' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), trim_time_leaf(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_share' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), trim_share(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_time' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), trim_time(:,n))
+    END DO
+
+  CASE ( 'leaf_trim_anet_yr' )
+    CALL leaf_trim_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), trim_anet_yr(:,n))
+    END DO
+
   CASE ( 'phen_shed_debt' )
     CALL leaf_shed_alloc( land_pts )
     DO n = 1,npft
       CALL scatter_land_field(global_data_2d(:,n), phen_shed_debt(:,n))
+    END DO
+
+  ! MDK, 18/12/26
+  CASE ( 'shed_cold_steps' )
+    CALL leaf_shed_alloc( land_pts )
+    DO n = 1,npft
+      CALL scatter_land_field(global_data_2d(:,n), shed_cold_steps(:,n))
     END DO
 
   ! MDK, 20/10/26
@@ -1431,6 +1491,20 @@ DO i = 1,nvars
   CASE ( 'smcl' )
     DO n = 1,sm_levels
       CALL scatter_land_field(global_data_2d(:,n), progs%smcl_soilt(:,1,n))
+    END DO
+
+  ! The unfrozen and frozen soil water as the run held them, so a restart
+  ! does not split smcl again by freeze_soil.
+  !
+  ! MDK, 18/12/26
+  CASE ( 'sthu_exact' )
+    DO n = 1,sm_levels
+      CALL scatter_land_field(global_data_2d(:,n), psparms%sthu_soilt(:,1,n))
+    END DO
+
+  CASE ( 'sthf_exact' )
+    DO n = 1,sm_levels
+      CALL scatter_land_field(global_data_2d(:,n), psparms%sthf_soilt(:,1,n))
     END DO
 
   CASE ( 't_soil' )

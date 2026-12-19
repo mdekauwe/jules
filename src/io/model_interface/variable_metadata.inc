@@ -11466,3 +11466,132 @@ DATA metadata(882) / var_metadata(                                             &
 ! Units
     "1"                                                                        &
   ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_anet_sum (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(883) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_anet_sum',                                                      &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: the bottom leaf's net photosynthesis so far this year " // &
+    "(carbon per unit leaf area)",                                             &
+! Units
+    "kg m-2"                                                                   &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_time_leaf (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(884) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_time_leaf',                                                     &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: time in leaf so far this year",                            &
+! Units
+    "s"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_share (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(885) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_share',                                                         &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: share of the full canopy allowed",                         &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_anet_yr (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(886) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_anet_yr',                                                       &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: the bottom leaf's net photosynthesis last year "        // &
+    "(carbon per unit leaf area)",                                             &
+! Units
+    "kg m-2"                                                                   &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_anet (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(887) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_anet',                                                          &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: net photosynthesis of the bottom leaf (carbon per "     // &
+    "unit leaf area)",                                                         &
+! Units
+    "kg m-2 s-1"                                                               &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for shed_cold_steps (exact restarts)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(888) / var_metadata(                                             &
+! String identifier
+    'shed_cold_steps',                                                         &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Time steps with cold-raised leaf turnover since the last phenology",      &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for sthu_exact (exact restarts)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(889) / var_metadata(                                             &
+! String identifier
+    'sthu_exact',                                                              &
+! Variable type
+    var_type_soil,                                                             &
+! Long name
+    "Unfrozen soil moisture as a fraction of saturation, as held",             &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for sthf_exact (exact restarts)
+! MDK, 18/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(890) / var_metadata(                                             &
+! String identifier
+    'sthf_exact',                                                              &
+! Variable type
+    var_type_soil,                                                             &
+! Long name
+    "Frozen soil moisture as a fraction of saturation, as held",               &
+! Units
+    "1"                                                                        &
+  ) /
+!-----------------------------------------------------------------------------
+! Metadata for leaf_trim_time (leaf_trim_model)
+! MDK, 19/12/26
+!-----------------------------------------------------------------------------
+DATA metadata(891) / var_metadata(                                             &
+! String identifier
+    'leaf_trim_time',                                                          &
+! Variable type
+    var_type_pft,                                                              &
+! Long name
+    "Leaf trimming: time since this year started",                             &
+! Units
+    "s"                                                                        &
+  ) /
