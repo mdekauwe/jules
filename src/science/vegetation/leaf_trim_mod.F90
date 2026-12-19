@@ -78,11 +78,9 @@ MODULE leaf_trim_mod
 !
 ! At budburst SDGVM compares the sum over the last 360 days with the
 ! yearly cost of a leaf: its carbon times 1.25 for growth respiration,
-! spread over its life (at least one year), the same as C here. SDGVM's
-! factor of 1.5 on the cost, its "canopy optimisation correction", turns
-! its leaf carbon, held as 1 / (18 SLA), into the leaf's moles of carbon,
-! 1 / (12 SLA). The surplus sets the store carbon spent on next spring's
-! leaves (here leaf_trim_step_model = 1 with l_leaf_trim_store).
+! spread over its life (at least one year), the same as C here. The
+! surplus sets the store carbon spent on next spring's leaves (here
+! leaf_trim_step_model = 1 with l_leaf_trim_store).
 ! Differences from SDGVM:
 !   - The default step is fixed (0.03), as in the canopy trimming of FATES.
 !   - f caps the phenology; TRIFFID's balanced LAI and leaf carbon are not
