@@ -587,9 +587,15 @@ REAL(KIND=real_jlslsm), ALLOCATABLE ::                                         &
                  ! resistance, as CABLE's default-scheme litter (relitt; CABLE
                  ! depth = clitt * 0.003 m per t C ha-1). 0 = none.
 ,psi_vcmax_fmin(:)                                                             &
-                 ! Floor of that down-regulation (-): f = fmin + (1 - fmin) *
-                 ! f_Zhou, so capacity never falls below fmin (0 = none, as
-                 ! in De Kauwe et al. 2015; the floor is an adjustment).
+                 ! Floor of that down-regulation (-), either shape
+                 ! (vcmax_psi_model): f = fmin + (1 - fmin) * f_shape, so
+                 ! capacity never falls below fmin (0 = none).
+,psi_vcmax_tlp(:)                                                              &
+                 ! Leaf turgor loss point (Pa) for the linear shape of that
+                 ! down-regulation (vcmax_psi_model = 2): the root-zone water
+                 ! potential at which capacity reaches the floor. Unset
+                 ! (0) by default; must be set (< 0) for every PFT then.
+                 ! MDK, 19/12/26
 ,cap_stem(:)                                                                   &
                  ! Plant water capacitance of the stomatal optimisation's
                  ! store, per unit leaf area (mol H2O m-2 leaf Pa-1): the
@@ -1392,6 +1398,7 @@ ALLOCATE( fsmc_q(npft))
 ALLOCATE( psi_vcmax_f(npft))
 ALLOCATE( sf_vcmax(npft))
 ALLOCATE( psi_vcmax_fmin(npft))
+ALLOCATE( psi_vcmax_tlp(npft))
 ALLOCATE( soil_litter_depth(npft))
 ALLOCATE( or_z0soil_fac(npft))
 ALLOCATE( cap_stem(npft))
@@ -1482,6 +1489,7 @@ fsmc_q(:) = 1.0
 psi_vcmax_f(:) = -2.0e6
 sf_vcmax(:) = 2.0
 psi_vcmax_fmin(:) = 0.0
+psi_vcmax_tlp(:) = 0.0
 soil_litter_depth(:) = 0.0
 or_z0soil_fac(:) = 1.0
 cap_stem(:) = 3000.0e-9
@@ -1863,6 +1871,8 @@ WRITE(lineBuffer,*)' sf_vcmax = ',sf_vcmax
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' psi_vcmax_fmin = ',psi_vcmax_fmin
 CALL jules_print('pftparm',lineBuffer)
+WRITE(lineBuffer,*)' psi_vcmax_tlp = ',psi_vcmax_tlp
+CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' soil_litter_depth = ',soil_litter_depth
 CALL jules_print('pftparm',lineBuffer)
 WRITE(lineBuffer,*)' or_z0soil_fac = ',or_z0soil_fac
@@ -2047,8 +2057,9 @@ USE jules_vegetation_mod, ONLY: can_rad_mod, l_crop, l_trait_phys,             &
 USE jules_vegetation_mod, ONLY: kplant_model, kplant_model_ground,             &
                                 l_trif_hydmort, l_triffid_nsc, l_phen_psi,     &
                                 l_phen_fuse, l_phen_heat, l_heat_acclim,       &
-                                l_shed_regrow_flush
-                                ! MDK, 17/12/26
+                                l_shed_regrow_flush, l_som_vcmax_psi,          &
+                                vcmax_psi_model, vcmax_psi_linear
+                                ! MDK, 19/12/26
 
 USE jules_radiation_mod, ONLY: l_spec_albedo, l_albedo_obs, l_snow_albedo
 
@@ -2826,6 +2837,21 @@ IF ( ANY( shed_fmin(1:npft) < 0.0 .OR. shed_fmin(1:npft) > 1.0 ) ) THEN
   ERROR = 1
   CALL ereport(routinename, ERROR, 'shed_fmin must be between 0 and 1')
 END IF
+! The turgor loss point of drought shedding (phen_psi_tlp, MPa) and of the
+! linear capacity factor (psi_vcmax_tlp, Pa) are the same trait.
+!
+! MDK, 19/12/26
+IF ( l_phen_psi .AND. l_som_vcmax_psi .AND.                                    &
+     vcmax_psi_model == vcmax_psi_linear ) THEN
+  IF ( ANY( is_set( phen_psi_tlp(1:npft) ) .AND.                              &
+            ABS( phen_psi_tlp(1:npft) - psi_vcmax_tlp(1:npft) * 1.0e-6 )      &
+            > 0.01 ) ) THEN
+    ERROR = -1
+    CALL ereport(routinename, ERROR,                                           &
+    'phen_psi_tlp and psi_vcmax_tlp differ: two turgor loss points')
+  END IF
+END IF
+
 IF ( l_phen_psi ) THEN
   IF ( .NOT. ANY( is_set( phen_psi_tlp(1:npft) ) ) ) THEN
     ERROR = -1

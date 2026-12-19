@@ -243,10 +243,13 @@ REAL(KIND=real_jlslsm) ::                                                      &
   ! linear).
   fsmc_q_io(npft_max) = rmdi,                                                  &
   ! Soil-water down-regulation of Vcmax/Jmax (l_som_vcmax_psi; missing =
-  ! pftparm defaults -2 MPa and 2 MPa-1).
+  ! pftparm defaults -2 MPa and 2 MPa-1). psi_vcmax_tlp_io: the leaf
+  ! turgor loss point (MPa) for vcmax_psi_model = 2.
   psi_vcmax_f_io(npft_max) = rmdi,                                             &
   sf_vcmax_io(npft_max) = rmdi,                                                &
   psi_vcmax_fmin_io(npft_max) = rmdi,                                          &
+  psi_vcmax_tlp_io(npft_max) = rmdi,                                           &
+  ! MDK, 19/12/26
   soil_litter_depth_io(npft_max) = rmdi,                                       &
   or_z0soil_fac_io(npft_max) = rmdi,                                           &
   ! cap_stem is the size of the stomatal optimisation's plant capacitance
@@ -424,6 +427,7 @@ NAMELIST  / jules_pftparm/                                                     &
   cmax_a_io,       cmax_b_io,        cgain_varpi_io,                           &
   sl_cica_well_watered_io,                                                     &
   fsmc_q_io,       psi_vcmax_f_io,   sf_vcmax_io,      psi_vcmax_fmin_io,      &
+  psi_vcmax_tlp_io,                                                            &
   soil_litter_depth_io, or_z0soil_fac_io,                                      &
   cap_stem_io,                                                                 &
   q10_leaf_io,      r_grow_io,                                                 &
@@ -510,7 +514,7 @@ INTEGER, PARAMETER :: n_int = 9 * npft_max ! = the INTEGER arrays in
                                           ! seg_root_vc, vcmax_ont_pft
                                           !
                                           ! MDK, 08/12/26
-INTEGER, PARAMETER :: n_real = 209 * npft_max ! = the REAL arrays in
+INTEGER, PARAMETER :: n_real = 210 * npft_max ! = the REAL arrays in
                                              ! my_namelist (all REAL
                                              ! pftparm arrays incl. xylem
                                              ! impairment, the store and
@@ -638,6 +642,7 @@ TYPE :: my_namelist
   REAL(KIND=real_jlslsm) :: psi_vcmax_f_io(npft_max)
   REAL(KIND=real_jlslsm) :: sf_vcmax_io(npft_max)
   REAL(KIND=real_jlslsm) :: psi_vcmax_fmin_io(npft_max)
+  REAL(KIND=real_jlslsm) :: psi_vcmax_tlp_io(npft_max)
   REAL(KIND=real_jlslsm) :: soil_litter_depth_io(npft_max)
   REAL(KIND=real_jlslsm) :: or_z0soil_fac_io(npft_max)
   REAL(KIND=real_jlslsm) :: cap_stem_io(npft_max)
@@ -874,6 +879,7 @@ IF (mype == 0) THEN
   my_nml % psi_vcmax_f_io = psi_vcmax_f_io
   my_nml % sf_vcmax_io    = sf_vcmax_io
   my_nml % psi_vcmax_fmin_io = psi_vcmax_fmin_io
+  my_nml % psi_vcmax_tlp_io = psi_vcmax_tlp_io
   my_nml % soil_litter_depth_io = soil_litter_depth_io
   my_nml % or_z0soil_fac_io = or_z0soil_fac_io
   my_nml % cap_stem_io    = cap_stem_io
@@ -1098,6 +1104,7 @@ IF (mype /= 0) THEN
   psi_vcmax_f_io  = my_nml % psi_vcmax_f_io
   sf_vcmax_io     = my_nml % sf_vcmax_io
   psi_vcmax_fmin_io = my_nml % psi_vcmax_fmin_io
+  psi_vcmax_tlp_io = my_nml % psi_vcmax_tlp_io
   soil_litter_depth_io = my_nml % soil_litter_depth_io
   or_z0soil_fac_io = my_nml % or_z0soil_fac_io
   cap_stem_io     = my_nml % cap_stem_io
@@ -1227,6 +1234,7 @@ USE pftparm, ONLY:                                                             &
   lai_ref_k,                                                                   &
   cmax_a,          cmax_b,           cgain_varpi,                              &
   psi_vcmax_f,     sf_vcmax,         psi_vcmax_fmin,   soil_litter_depth,      &
+  psi_vcmax_tlp,                                                               &
   or_z0soil_fac,                                                               &
   sl_cica_well_watered,                                                        &
   cap_stem,                                                                    &
@@ -1315,7 +1323,8 @@ USE jules_surface_types_mod, ONLY: nnpft   ! MDK, 26/10/26
 
 USE jules_vegetation_mod, ONLY: l_som_plant_segments, l_som_nsl,              &
                                 l_som_seg_whole,                               &
-                                l_som_vcmax_psi, stomata_model, stomata_cmax,  &
+                                l_som_vcmax_psi, vcmax_psi_model,              &
+                                vcmax_psi_linear, stomata_model, stomata_cmax, &
                                 stomata_cgain, stomata_supply_loss,            &
                                 stomata_profit_max, stomata_cap,               &
                                 stomata_sox_opt, stomata_pm2,                  &
@@ -1457,6 +1466,7 @@ CALL check_mpa('p88_leaf_io',        p88_leaf_io(1:npft))
 CALL check_mpa('psi_nsl_onset_io',   psi_nsl_onset_io(1:npft))
 CALL check_mpa('psi_nsl0_io',        psi_nsl0_io(1:npft))
 CALL check_mpa('psi_vcmax_f_io',     psi_vcmax_f_io(1:npft))
+CALL check_mpa('psi_vcmax_tlp_io',   psi_vcmax_tlp_io(1:npft))
 ! Already read in MPa; checked as the others.
 CALL check_mpa('nsc_psi_turg_full_io', nsc_psi_turg_full_io(1:npft))
 CALL check_mpa('nsc_psi_turg_zero_io', nsc_psi_turg_zero_io(1:npft))
@@ -1519,8 +1529,8 @@ WHERE (ABS(psi_vcmax_f_io(1:npft) - rmdi) > EPSILON(1.0))                    &
   psi_vcmax_f(:) = mpa_to_pa(psi_vcmax_f_io(1:npft))
 WHERE (ABS(sf_vcmax_io(1:npft) - rmdi) > EPSILON(1.0))                       &
   sf_vcmax(:) = sf_vcmax_io(1:npft)
-IF ( l_som_vcmax_psi .AND. ( ANY(psi_vcmax_f(:) >= 0.0) .OR.                  &
-                             ANY(sf_vcmax(:) <= 0.0) ) ) THEN
+IF ( l_som_vcmax_psi .AND. vcmax_psi_model /= vcmax_psi_linear .AND.         &
+     ( ANY(psi_vcmax_f(:) >= 0.0) .OR. ANY(sf_vcmax(:) <= 0.0) ) ) THEN
   errcode = 101
   CALL ereport(RoutineName, errcode,                                         &
                'l_som_vcmax_psi needs psi_vcmax_f_io < 0 and sf_vcmax_io > 0.')
@@ -1545,6 +1555,37 @@ IF ( l_som_vcmax_psi .AND. ( ANY(psi_vcmax_fmin(:) < 0.0) .OR.               &
   CALL ereport(RoutineName, errcode,                                         &
                'l_som_vcmax_psi needs 0 <= psi_vcmax_fmin_io < 1.')
 END IF
+
+! The linear shape (vcmax_psi_model = 2) ends at the leaf turgor loss
+! point. Without a floor, capacity is 0 while the root zone is drier.
+!
+! MDK, 19/12/26
+WHERE (ABS(psi_vcmax_tlp_io(1:npft) - rmdi) > EPSILON(1.0))                  &
+  psi_vcmax_tlp(:) = mpa_to_pa(psi_vcmax_tlp_io(1:npft))
+
+IF ( l_som_vcmax_psi .AND. vcmax_psi_model == vcmax_psi_linear ) THEN
+  IF ( ANY(psi_vcmax_tlp(:) >= 0.0) ) THEN
+    errcode = 101
+    CALL ereport(RoutineName, errcode,                                       &
+                 'vcmax_psi_model = 2 needs psi_vcmax_tlp_io < 0 for ' //    &
+                 'every PFT.')
+  END IF
+
+  IF ( ANY(psi_vcmax_tlp(:) > -0.3e6 .OR. psi_vcmax_tlp(:) < -10.0e6) ) THEN
+    errcode = -101 ! warning
+    CALL ereport(RoutineName, errcode,                                       &
+                 'psi_vcmax_tlp_io is outside -10 to -0.3 MPa.')
+  END IF
+
+  IF ( ANY(psi_vcmax_fmin(:) <= 0.0) ) THEN
+    errcode = -101 ! warning
+    CALL ereport(RoutineName, errcode,                                       &
+                 'vcmax_psi_model = 2 with psi_vcmax_fmin_io = 0: ' //       &
+                 'Vcmax and Jmax are 0 while the root zone is drier ' //     &
+                 'than psi_vcmax_tlp_io.')
+  END IF
+END IF
+
 ! The sink feedback's time and floor (MDK, 31/10/26)
 IF ( l_nsc_sink_feedback .AND. ( ANY(nsc_sink_days(:) < 0.0) .OR.              &
                                  ANY(nsc_sink_beta_min(:) < 0.0) .OR.        &

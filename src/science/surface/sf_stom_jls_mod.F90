@@ -7569,22 +7569,38 @@ SUBROUTINE vcmax_psi_factor( ft, land_pts, veg_pts, veg_index, psi_rz,         &
 
 ! Lower photosynthetic capacity (Vcmax and Jmax) as the soil dries
 ! (l_som_vcmax_psi), by returning a factor f (0 to 1) that multiplies
-! them. It uses the form of Zhou et al. (2013) on the root-zone (predawn)
-! water potential psi, as in De Kauwe et al. (2015, Biogeosciences 12:
-! 7503-7518, Eq. 4):
+! them: a nonstomatal limitation on the root-zone (predawn) water
+! potential psi (MPa), with one of two shapes (vcmax_psi_model).
 !
-!   f = (1 + exp(sf * psi_f)) / (1 + exp(sf * (psi_f - psi)))
+! 1. Logistic: the form of Zhou et al. (2013), as in De Kauwe et al.
+!    (2015, Biogeosciences 12: 7503-7518, Eq. 4),
 !
-! with psi and psi_f (psi_vcmax_f) in MPa and sf (sf_vcmax) in MPa-1. f is
-! 1 in wet soil and about 0.5 at psi = psi_f.
+!      f = (1 + exp(sf * psi_f)) / (1 + exp(sf * (psi_f - psi)))
 !
-! Two changes to De Kauwe et al. (2015). Without them f falls towards 0 in
-! drought, which takes GPP to about 0, and capacity comes back in the
-! timestep of the first rain.
+!    with psi_f (psi_vcmax_f, held in Pa) in MPa and sf (sf_vcmax) in
+!    MPa-1. f is close to 1 in wet soil and about 0.5 at psi = psi_f.
+!
+! 2. Linear: f falls from 1 at psi = 0 to 0 at the leaf turgor loss point
+!    psi_tlp (psi_vcmax_tlp, held in Pa) in MPa,
+!
+!      f = 1 - psi / psi_tlp,   clipped to 0-1.
+!
+!    This is the linear shape of the nonstomatal limitation of Dewar et al.
+!    (2022, New Phytol. 233: 639-654, Eqn 3b), f = 1 - psi_leaf / psi_0,
+!    with two changes: the driver is the root-zone (predawn) psi, not the
+!    leaf psi of each stomatal choice, and psi_0 is the turgor loss point.
+!    f is then fixed within a timestep and is not a cost in the stomatal
+!    optimisation: like the logistic, it is an empirical reduction of
+!    capacity as the soil dries. f is below 1 at any psi below 0, so Vcmax25
+!    is the capacity at psi = 0.
+!
+! Both shapes have a floor and a lag in recovery. Without them f
+! falls towards 0 in drought, which takes GPP to about 0, and capacity comes
+! back in the timestep of the first rain.
 !
 !   1. A floor, fmin (psi_vcmax_fmin, 0 by default):
 !
-!        f_vcmax_down = fmin + (1 - fmin) f
+!        f_vcmax_down = fmin + (1 - fmin) * f
 !
 !      so in the driest soil photosynthesis is limited by the stomata
 !      closing as the plant's water supply fails.
@@ -7600,9 +7616,10 @@ SUBROUTINE vcmax_psi_factor( ft, land_pts, veg_pts, veg_index, psi_rz,         &
 !      (fvcmax_psi_state), so a restart carries on from it. A run started
 !      without it starts at f_vcmax_down.
 !
-! MDK, 12/11/26
+! MDK, 19/12/26
 
-USE pftparm, ONLY: psi_vcmax_f, sf_vcmax, psi_vcmax_fmin
+USE pftparm, ONLY: psi_vcmax_f, sf_vcmax, psi_vcmax_fmin, psi_vcmax_tlp
+USE jules_vegetation_mod, ONLY: vcmax_psi_model, vcmax_psi_linear
 USE timestep_mod, ONLY: timestep
 
 USE parkind1, ONLY: jprb, jpim
@@ -7622,8 +7639,8 @@ REAL(KIND=real_jlslsm), PARAMETER :: tau_recovery = 5.0 * 86400.0
 INTEGER :: l, m
 REAL(KIND=real_jlslsm) :: psi_mpa
     ! Root-zone water potential (MPa).
-REAL(KIND=real_jlslsm) :: f_zhou
-    ! The Zhou et al. factor f (0-1), before the floor.
+REAL(KIND=real_jlslsm) :: f_shape
+    ! The factor f (0-1) of the chosen shape, before the floor.
 REAL(KIND=real_jlslsm) :: f_target
     ! This step's factor with the floor, fmin + (1 - fmin) f, before the lag
     ! in recovery.
@@ -7644,10 +7661,18 @@ w_recovery = 1.0 - EXP( -timestep / tau_recovery )
 DO m = 1,veg_pts
   l = veg_index(m)
   psi_mpa = MIN(psi_rz(l), 0.0) * 1.0e-6
-  f_zhou = ( 1.0 + EXP( sf_vcmax(ft) * psi_vcmax_f(ft) * 1.0e-6 ) ) / ( 1.0 +  &
-          EXP( sf_vcmax(ft) * ( psi_vcmax_f(ft) * 1.0e-6 - psi_mpa ) ) )
-  f_zhou = MIN(MAX(f_zhou, 0.0_real_jlslsm), 1.0_real_jlslsm)
-  f_target = psi_vcmax_fmin(ft) + (1.0 - psi_vcmax_fmin(ft)) * f_zhou
+
+  IF ( vcmax_psi_model == vcmax_psi_linear ) THEN
+    f_shape = 1.0 - psi_mpa / ( psi_vcmax_tlp(ft) * 1.0e-6 )
+  ELSE
+    f_shape = ( 1.0 + EXP( sf_vcmax(ft) * psi_vcmax_f(ft) * 1.0e-6 ) ) /     &
+              ( 1.0 + EXP( sf_vcmax(ft) * ( psi_vcmax_f(ft) * 1.0e-6 -        &
+                                            psi_mpa ) ) )
+  END IF
+
+  f_shape = MIN(MAX(f_shape, 0.0_real_jlslsm), 1.0_real_jlslsm)
+  f_target = psi_vcmax_fmin(ft) + (1.0 - psi_vcmax_fmin(ft)) * f_shape
+
   IF ( f_vcmax_psi_state(l,ft) < 0.0 .OR. f_target <= f_vcmax_psi_state(l,ft)  &
                                                       ) THEN
     f_vcmax_psi_state(l,ft) = f_target

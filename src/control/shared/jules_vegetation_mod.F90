@@ -1086,8 +1086,10 @@ LOGICAL ::                                                                     &
       ! a land surface model by De Kauwe et al. (2015, Biogeosciences 12:
       ! 7503-7518, Eq. 4). Two adjustments to that formulation here: an
       ! optional floor (psi_vcmax_fmin_io) and a fixed 5-day recovery after
-      ! rewetting (see vcmax_psi_factor in sf_stom). Unlike l_som_nsl it
-      ! does not act in wet soil and does not depend on the midday leaf psi.
+      ! rewetting (see vcmax_psi_factor in sf_stom). vcmax_psi_model sets
+      ! the shape: this logistic curve, or a straight line to the turgor
+      ! loss point. Unlike l_som_nsl it does not depend on the leaf psi of
+      ! the stomatal choice; the logistic curve is close to 1 in wet soil.
       ! Stomatal optimisation models 4-7 and 9-11 with photo_model = 1, 2
       ! or 4. On the Farquhar path (photo_model 2 and 4) it scales Vcmax and
       ! Jmax; on the Collatz path (photo_model 1, and C4 PFTs) Vcmax. Dark
@@ -1095,7 +1097,36 @@ LOGICAL ::                                                                     &
       ! so neither is the stem and root maintenance respiration scaled from
       ! it.
       !
-      ! MDK, 15/11/26
+      ! MDK, 19/12/26
+
+INTEGER, PARAMETER ::                                                          &
+  vcmax_psi_logistic = 1,                                                      &
+  vcmax_psi_linear   = 2
+      ! Values of vcmax_psi_model.
+      !
+      ! MDK, 19/12/26
+
+INTEGER ::                                                                     &
+  vcmax_psi_model = vcmax_psi_logistic
+      ! The shape of the nonstomatal limitation of l_som_vcmax_psi, the
+      ! capacity factor f (0-1) on the root-zone water potential psi_rz
+      ! (MPa). Both shapes have the floor (psi_vcmax_fmin_io) and the 5-day
+      ! recovery.
+      !
+      ! 1 (vcmax_psi_logistic, default): the logistic curve of Zhou et al.
+      !   (2013) above, with psi_vcmax_f_io and sf_vcmax_io.
+      ! 2 (vcmax_psi_linear): f falls in a straight line from 1 in saturated
+      !   soil to 0 at the leaf turgor loss point psi_tlp (psi_vcmax_tlp_io),
+      !
+      !     f = 1 - psi_rz / psi_tlp,   clipped to 0-1,
+      !
+      !   the linear shape of Dewar et al. (2022) Eqn 3(b), with the
+      !   root-zone (predawn) psi in place of the leaf psi and the turgor
+      !   loss point as psi_0. It acts at any psi_rz below 0, so Vcmax25 is
+      !   the capacity at psi_rz = 0. The parameters are psi_vcmax_tlp_io
+      !   and the floor; psi_vcmax_f_io and sf_vcmax_io are not used.
+      !
+      ! MDK, 19/12/26
 
 ! How the stomata respond to xylem impairment (ximpair_stomatal_response).
 ! In both, the stomata decide on the intact (undamaged) path; they differ in
@@ -1635,7 +1666,7 @@ NAMELIST  / jules_vegetation/                                                  &
     l_nsc_sink_feedback,                                                       &
     ximpair_stomatal_response,                                                 &
     l_som_supply_limit, l_som_root_supply, l_som_nsl, l_som_plant_segments,    &
-    l_som_vcmax_psi, l_root_mass_fixed, root_mass_min,                         &
+    l_som_vcmax_psi, vcmax_psi_model, l_root_mass_fixed, root_mass_min,        &
     l_leaf_temp, leaf_width, l_leaf_temp_gc_eq,                                &
     leaf_shelter, leaf_wind_ext,                                               &
     kplant_model,                                                              &
@@ -2834,6 +2865,22 @@ IF ( l_som_nsl .AND. ( ( stomata_model /= stomata_profit_max .AND.             &
                'som_ci_search=2')
 END IF
 
+! The shape of the l_som_vcmax_psi factor.
+!
+! MDK, 19/12/26
+IF ( vcmax_psi_model /= vcmax_psi_logistic .AND.                               &
+     vcmax_psi_model /= vcmax_psi_linear ) THEN
+  errcode = 101
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'vcmax_psi_model must be 1 or 2')
+END IF
+
+IF ( .NOT. l_som_vcmax_psi .AND. vcmax_psi_model /= vcmax_psi_logistic ) THEN
+  errcode = -101 ! warning
+  CALL ereport("check_jules_vegetation", errcode,                              &
+               'vcmax_psi_model has no effect without l_som_vcmax_psi')
+END IF
+
 ! Both water limits on photosynthesis,
 !
 !   A = f_vcmax_down(psi_soil) * f_nsl(psi_leaf) * A0.
@@ -3274,6 +3321,9 @@ CALL jules_print('jules_vegetation_mod',lineBuffer)
 WRITE(lineBuffer,*) ' l_som_vcmax_psi = ', l_som_vcmax_psi
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
+WRITE(lineBuffer,*) ' vcmax_psi_model = ', vcmax_psi_model
+CALL jules_print('jules_vegetation_mod',lineBuffer)
+
 WRITE(lineBuffer,*) ' l_leaf_temp = ', l_leaf_temp
 CALL jules_print('jules_vegetation_mod',lineBuffer)
 
@@ -3545,7 +3595,7 @@ CHARACTER(LEN=errormessagelength) :: iomessage
 
 ! set number of each type of variable in my_namelist type
 INTEGER, PARAMETER :: no_of_types = 3
-INTEGER, PARAMETER :: n_int = 32
+INTEGER, PARAMETER :: n_int = 33
                                   ! The INTEGER items of my_namelist.
 INTEGER, PARAMETER :: n_real = 28 + (n_photo_coef * 5)
                                   ! The REAL items: 28 scalars and the five
@@ -3565,6 +3615,7 @@ TYPE :: my_namelist
   INTEGER :: kplant_model
   INTEGER :: som_gain_model   ! MDK, 15/11/26
   INTEGER :: leaf_resp_model   ! MDK, 15/11/26
+  INTEGER :: vcmax_psi_model   ! MDK, 19/12/26
   INTEGER :: leaf_shed_combine   ! MDK, 09/11/26
   INTEGER :: heat_phen_temp   ! MDK, 09/11/26
   INTEGER :: nsc_heartwood_model   ! MDK, 04/11/26
@@ -3765,6 +3816,7 @@ IF (mype == 0) THEN
   my_nml % rd_globresp_r2 = rd_globresp_r2
   my_nml % rd_globresp_days = rd_globresp_days
   my_nml % leaf_resp_model = leaf_resp_model
+  my_nml % vcmax_psi_model = vcmax_psi_model
   my_nml % l_som_fast = l_som_fast
   my_nml % l_som_supply_limit = l_som_supply_limit
   my_nml % l_som_root_supply = l_som_root_supply
@@ -3908,6 +3960,7 @@ IF (mype /= 0) THEN
   rd_globresp_r2 = my_nml % rd_globresp_r2
   rd_globresp_days = my_nml % rd_globresp_days
   leaf_resp_model = my_nml % leaf_resp_model
+  vcmax_psi_model = my_nml % vcmax_psi_model
   l_som_fast = my_nml % l_som_fast
   l_som_supply_limit = my_nml % l_som_supply_limit
   l_som_root_supply = my_nml % l_som_root_supply
